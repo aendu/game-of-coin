@@ -66,11 +66,73 @@ export function regionAt(x, y) {
   return best;
 }
 
-const VOX = 0.5;          // terrain voxel size (world units = map units)
+const VOX = 0.25;         // terrain voxel size (world units = map units)
 const BASE = -0.4;        // bottom of the land voxels
 const WATER_Y = 0.15;     // sea level
-const TOWN_LAND = 2.4;    // radius forced to be land under a castle
-const TOWN_FLAT = 4.2;    // radius levelled for the town
+const TOWN_FLAT = 4.2;    // radius levelled around a town
+
+// Per-site footprint: the capital stands on a bigger, square plinth.
+const SITES = {
+  capital: { land: 4.6, plinth: 4.55, seg: 4, ring: 4.85, houses: [4.7, 5.1, 14], top: 0.49 },
+  default: { land: 2.4, plinth: 2.5, seg: 8, ring: 2.7, houses: [2.55, 4.05, 40], top: 0.49 },
+};
+const siteOf = loc => SITES[loc.castle.style] || SITES.default;
+
+// Growable typed buffers for the terrain mesher.
+class MeshBuilder {
+  constructor() { this.n = 0; this.cap = 0; this.grow(65536); }
+  grow(cap) {
+    const nu = (a, size) => { const b = new Float32Array(cap * 4 * size); if (a) b.set(a); return b; };
+    this.pos = nu(this.pos, 3); this.nor = nu(this.nor, 3); this.col = nu(this.col, 3); this.uv = nu(this.uv, 2);
+    this.cap = cap;
+  }
+  // a, d are the bottom corners (colour `bot`), b, c the top (colour `top`).
+  // axis says which world axes feed the UVs, so the texture tiles once per voxel.
+  quad(a, b, c, d, n, top, bot, axis) {
+    if (this.n >= this.cap) this.grow(this.cap * 2);
+    const v = this.n * 4, pts = [a, b, c, d], cols = [bot, top, top, bot];
+    for (let t = 0; t < 4; t++) {
+      const p = pts[t], o3 = (v + t) * 3, o2 = (v + t) * 2;
+      this.pos[o3] = p[0]; this.pos[o3 + 1] = p[1]; this.pos[o3 + 2] = p[2];
+      this.nor[o3] = n[0]; this.nor[o3 + 1] = n[1]; this.nor[o3 + 2] = n[2];
+      this.col[o3] = cols[t].r; this.col[o3 + 1] = cols[t].g; this.col[o3 + 2] = cols[t].b;
+      const U = axis === 'zy' ? p[2] : p[0], V = axis === 'xz' ? p[2] : p[1] - BASE;
+      this.uv[o2] = U / VOX; this.uv[o2 + 1] = V / VOX;
+    }
+    this.n++;
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry(), n = this.n;
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, n * 12), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, n * 12), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col.slice(0, n * 12), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(this.uv.slice(0, n * 8), 2));
+    const idx = new Uint32Array(n * 6);
+    for (let q = 0; q < n; q++) {
+      const b = q * 4, o = q * 6;
+      idx[o] = b; idx[o + 1] = b + 1; idx[o + 2] = b + 2; idx[o + 3] = b; idx[o + 4] = b + 2; idx[o + 5] = b + 3;
+    }
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+// Shader tweak: each voxel gets its own slight shade, even inside a merged quad.
+function voxelJitter(mat, size) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uVox = { value: size };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vVoxP;\nvarying vec3 vVoxN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvVoxP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvVoxN = objectNormal;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vVoxP;\nvarying vec3 vVoxN;\nuniform float uVox;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 cellId = floor((vVoxP - vVoxN * uVox * 0.5 - vec3(0.0, ${BASE.toFixed(2)}, 0.0)) / uVox);
+        float jit = fract(sin(dot(cellId, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        diffuseColor.rgb *= 0.91 + 0.18 * jit;`);
+  };
+}
 
 function voxelTexture() {
   const c = document.createElement('canvas');
@@ -211,25 +273,27 @@ export class WorldMap {
 
   buildTerrain() {
     const S = VOX, GW = this.GW = Math.round(W / S), GH = this.GH = Math.round(H / S), N = GW * GH;
+    const minL = Math.round((0.6 - BASE) / S);           // lowest land top sits at y = 0.6
     const land = new Uint8Array(N);
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
       const cx = (i + 0.5) * S, cy = (j + 0.5) * S;
       let l = inPoly(cx, cy, COAST);
       for (const is of ISLANDS) if (Math.hypot(cx - is.c[0], cy - is.c[1]) <= is.r) l = true;
       for (const lk of LAKES) if (Math.hypot(cx - lk.c[0], cy - lk.c[1]) <= lk.r) l = false;
-      for (const loc of LOCATIONS) if (Math.hypot(cx - loc.pos[0], cy - loc.pos[1]) <= TOWN_LAND) l = true;
+      for (const loc of LOCATIONS) if (Math.hypot(cx - loc.pos[0], cy - loc.pos[1]) <= siteOf(loc).land) l = true;
       land[j * GW + i] = l ? 1 : 0;
     }
     // distance to the sea, in cells (BFS)
-    const dist = new Int16Array(N).fill(-1), q = [];
-    for (let k = 0; k < N; k++) if (!land[k]) { dist[k] = 0; q.push(k); }
-    for (let qi = 0; qi < q.length; qi++) {
+    const dist = new Int16Array(N).fill(-1), q = new Int32Array(N);
+    let qn = 0;
+    for (let k = 0; k < N; k++) if (!land[k]) { dist[k] = 0; q[qn++] = k; }
+    for (let qi = 0; qi < qn; qi++) {
       const k = q[qi], i = k % GW, j = (k / GW) | 0;
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const ni = i + di, nj = j + dj;
         if (ni < 0 || nj < 0 || ni >= GW || nj >= GH) continue;
         const n = nj * GW + ni;
-        if (dist[n] < 0) { dist[n] = dist[k] + 1; q.push(n); }
+        if (dist[n] < 0) { dist[n] = dist[k] + 1; q[qn++] = n; }
       }
     }
 
@@ -255,79 +319,111 @@ export class WorldMap {
       else if (fbm(x * 0.17 + 40, y * 0.17) > 0.6) kd = 1;
       if (y >= 27 && y < 29) { h = 8.5; kd = 6; }      // the Wall
       if (y < 27 && kd !== 6 && h > 2.2) kd = 5;
-      let L = Math.max(2, Math.round((h - BASE) / S));
-      if (kd === 1 && hash(i, j) > 0.62) L += 1;        // tree canopy bumps
-      layers[k] = Math.min(40, L);
+      let L = Math.max(minL, Math.round((h - BASE) / S));
+      if (kd === 1 && hash(i, j) > 0.55) L += 1 + (hash(j, i) > 0.7 ? 1 : 0);   // little tree tops
+      layers[k] = Math.min(255, L);
       kind[k] = kd;
       if (unlocked.has(regionAt(x, y))) open[k] = 1;
     }
     // level the ground under each town
     for (const loc of LOCATIONS) {
-      const [px, py] = loc.pos;
-      const base = Math.min(5, Math.max(3, this.layerAt(px, py)));
-      for (let j = Math.floor((py - TOWN_FLAT) / S); j <= (py + TOWN_FLAT) / S; j++)
-        for (let i = Math.floor((px - TOWN_FLAT) / S); i <= (px + TOWN_FLAT) / S; i++) {
+      const [px, py] = loc.pos, R = Math.max(TOWN_FLAT, siteOf(loc).land + 0.8);
+      const base = Math.min(Math.round((1.6 - BASE) / S), Math.max(minL, this.layerAt(px, py)));
+      for (let j = Math.floor((py - R) / S); j <= (py + R) / S; j++)
+        for (let i = Math.floor((px - R) / S); i <= (px + R) / S; i++) {
           const k = j * GW + i;
-          if (!layers[k] || Math.hypot((i + 0.5) * S - px, (j + 0.5) * S - py) > TOWN_FLAT) continue;
+          if (!layers[k] || Math.hypot((i + 0.5) * S - px, (j + 0.5) * S - py) > R) continue;
           layers[k] = base;
           if (kind[k] === 1 || kind[k] === 2) kind[k] = 0;
         }
     }
 
-    const palette = (kd, i, j) => {
-      const y = j * S, band = y < 101 ? 1 : y > 204 ? 2 : 0;
-      const hex = [TERRAIN.grass[band], TERRAIN.forest[band], TERRAIN.beach[band], TERRAIN.hill[band],
-        TERRAIN.stone, TERRAIN.snow, TERRAIN.ice][kd];
-      return new THREE.Color(hex).multiplyScalar(0.9 + hash(i * 7, j * 13) * 0.18);
+    // ── greedy mesher ──────────────────────────────────────
+    // Neighbouring faces that look alike merge into one quad. UVs are in
+    // world units (one texture tile per voxel), and the shader adds a
+    // per-voxel colour jitter, so it still reads as individual blocks.
+    const band = j => (j * S < 101 ? 1 : j * S > 204 ? 2 : 0);
+    const keyOf = k => (layers[k] ? ((layers[k] << 6) | (kind[k] << 3) | (open[k] << 2) | band((k / GW) | 0)) + 1 : 0);
+    const colorOf = (k, out) => {
+      const kd = kind[k], b = band((k / GW) | 0);
+      out.set([TERRAIN.grass[b], TERRAIN.forest[b], TERRAIN.beach[b], TERRAIN.hill[b], TERRAIN.stone, TERRAIN.snow, TERRAIN.ice][kd]);
+      out.multiplyScalar(0.72 + Math.min(0.24, layers[k] * S * 0.022));
+      if (!open[k]) out.lerp(LOCKED_TINT, 0.7).multiplyScalar(0.62);
+      return out;
     };
+    const B = new MeshBuilder();
+    const c = new THREE.Color(), side = new THREE.Color(), foot = new THREE.Color();
+    const keys = new Int32Array(N);
+    for (let k = 0; k < N; k++) keys[k] = keyOf(k);
 
-    // Mesh only the faces you can see. Side walls are one tall quad whose
-    // texture repeats per voxel, so the grid look stays without the cost.
-    const pos = [], nor = [], col = [], uv = [], idx = [];
-    const quad = (p, n, top, bot, v) => {
-      const b = pos.length / 3;
-      for (const pt of p) pos.push(pt[0], pt[1], pt[2]);
-      for (let k = 0; k < 4; k++) nor.push(n[0], n[1], n[2]);
-      col.push(bot.r, bot.g, bot.b, top.r, top.g, top.b, top.r, top.g, top.b, bot.r, bot.g, bot.b);
-      uv.push(0, 0, 0, v, 1, v, 1, 0);
-      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-    };
-    const side = new THREE.Color(), foot = new THREE.Color();
-    const Lat = (i, j) => (i < 0 || j < 0 || i >= GW || j >= GH ? 0 : layers[j * GW + i]);
+    // tops: 2D greedy rectangles
+    const done = new Uint8Array(N);
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
-      const k = j * GW + i, L = layers[k];
-      if (!L) continue;
-      const x0 = i * S - W / 2, x1 = x0 + S, z0 = j * S - H / 2, z1 = z0 + S, yt = BASE + L * S;
-      const c = palette(kind[k], i, j).multiplyScalar(0.72 + Math.min(0.24, L * 0.011));
-      if (!open[k]) c.lerp(LOCKED_TINT, 0.7).multiplyScalar(0.62);
-      quad([[x0, yt, z0], [x0, yt, z1], [x1, yt, z1], [x1, yt, z0]], [0, 1, 0], c, c, 1);
-      const sides = [
-        [Lat(i + 1, j), (yb) => [[x1, yb, z0], [x1, yt, z0], [x1, yt, z1], [x1, yb, z1]], [1, 0, 0]],
-        [Lat(i - 1, j), (yb) => [[x0, yb, z1], [x0, yt, z1], [x0, yt, z0], [x0, yb, z0]], [-1, 0, 0]],
-        [Lat(i, j + 1), (yb) => [[x1, yb, z1], [x1, yt, z1], [x0, yt, z1], [x0, yb, z1]], [0, 0, 1]],
-        [Lat(i, j - 1), (yb) => [[x0, yb, z0], [x0, yt, z0], [x1, yt, z0], [x1, yb, z0]], [0, 0, -1]],
-      ];
-      for (const [nL, pts, n] of sides) {
-        if (nL >= L) continue;
-        const span = L - nL;
-        side.copy(c).multiplyScalar(kind[k] === 6 ? 0.9 : 0.74);
-        foot.copy(side).multiplyScalar(span > 3 ? 0.5 : 0.78);
-        quad(pts(BASE + nL * S), n, side, foot, span);
+      const k = j * GW + i, key = keys[k];
+      if (!key || done[k]) continue;
+      let w = 1;
+      while (i + w < GW && keys[k + w] === key && !done[k + w]) w++;
+      let h = 1;
+      grow: while (j + h < GH) {
+        for (let t = 0; t < w; t++) { const kk = (j + h) * GW + i + t; if (keys[kk] !== key || done[kk]) break grow; }
+        h++;
+      }
+      for (let a = 0; a < h; a++) done.fill(1, (j + a) * GW + i, (j + a) * GW + i + w);
+      const x0 = i * S - W / 2, x1 = x0 + w * S, z0 = j * S - H / 2, z1 = z0 + h * S, yt = BASE + layers[k] * S;
+      colorOf(k, c);
+      B.quad([x0, yt, z0], [x0, yt, z1], [x1, yt, z1], [x1, yt, z0], [0, 1, 0], c, c, 'xz');
+    }
+
+    // sides: runs along each edge where the neighbour is lower
+    const Lat = (i, j) => (i < 0 || j < 0 || i >= GW || j >= GH ? 0 : layers[j * GW + i]);
+    const sideRun = (k, nL) => keys[k] * 4096 + nL;
+    const emitSide = (k, nL, pts, n, axis) => {
+      const L = layers[k], span = L - nL;
+      colorOf(k, c);
+      side.copy(c).multiplyScalar(kind[k] === 6 ? 0.9 : 0.74);
+      foot.copy(side).multiplyScalar(span * S > 1.5 ? 0.5 : 0.78);
+      const yt = BASE + L * S, yb = BASE + nL * S;
+      B.quad(...pts(yb, yt), n, side, foot, axis);
+    };
+    // ±z faces: scan rows
+    for (const dz of [1, -1]) for (let j = 0; j < GH; j++) {
+      let i = 0;
+      while (i < GW) {
+        const k = j * GW + i, L = layers[k], nL = Lat(i, j + dz);
+        if (!L || nL >= L) { i++; continue; }
+        const run = sideRun(k, nL);
+        let w = 1;
+        while (i + w < GW && layers[k + w] && sideRun(k + w, Lat(i + w, j + dz)) === run) w++;
+        const x0 = i * S - W / 2, x1 = x0 + w * S, z = (dz > 0 ? (j + 1) : j) * S - H / 2;
+        if (dz > 0) emitSide(k, nL, (yb, yt) => [[x1, yb, z], [x1, yt, z], [x0, yt, z], [x0, yb, z]], [0, 0, 1], 'xy');
+        else emitSide(k, nL, (yb, yt) => [[x0, yb, z], [x0, yt, z], [x1, yt, z], [x1, yb, z]], [0, 0, -1], 'xy');
+        i += w;
       }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
-    geo.computeBoundingSphere();
+    // ±x faces: scan columns
+    for (const dx of [1, -1]) for (let i = 0; i < GW; i++) {
+      let j = 0;
+      while (j < GH) {
+        const k = j * GW + i, L = layers[k], nL = Lat(i + dx, j);
+        if (!L || nL >= L) { j++; continue; }
+        const run = sideRun(k, nL);
+        let h = 1;
+        while (j + h < GH && layers[k + h * GW] && sideRun(k + h * GW, Lat(i + dx, j + h)) === run) h++;
+        const z0 = j * S - H / 2, z1 = z0 + h * S, x = (dx > 0 ? (i + 1) : i) * S - W / 2;
+        if (dx > 0) emitSide(k, nL, (yb, yt) => [[x, yb, z0], [x, yt, z0], [x, yt, z1], [x, yb, z1]], [1, 0, 0], 'zy');
+        else emitSide(k, nL, (yb, yt) => [[x, yb, z1], [x, yt, z1], [x, yt, z0], [x, yb, z0]], [-1, 0, 0], 'zy');
+        j += h;
+      }
+    }
+
+    const geo = B.geometry();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: voxelTexture(), roughness: 0.9, metalness: 0, envMapIntensity: 0.45 });
+    voxelJitter(mat, S);
     const mesh = this.terrain = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     mesh.castShadow = !coarse;
     this.scene.add(mesh);
-    this.stats = { quads: idx.length / 6 };
+    this.stats = { quads: B.n, cells: N };
 
     // The sea: dark slate, a little sheen.
     const water = this.water = new THREE.Mesh(
@@ -382,9 +478,9 @@ export class WorldMap {
       const [px, py] = loc.pos;
       const ground = this.heightAt(px, py);
       const houses = [];
-      const want = loc.castle.style === 'capital' ? 80 : 40;
+      const site = siteOf(loc), [r0, r1, want] = site.houses;
       for (let k = 0; k < want * 4 && houses.length < want; k++) {
-        const a = hash(k, px * 7) * TAU, r = 2.55 + hash(py * 3, k) * 1.5;
+        const a = hash(k, px * 7) * TAU, r = r0 + hash(py * 3, k) * (r1 - r0);
         const hx = Math.cos(a) * r, hz = Math.sin(a) * r;
         if (!this.isLand(px + hx, py + hz)) continue;
         const w = 0.18 + hash(k, 3) * 0.2, d = 0.18 + hash(k, 5) * 0.2, h = 0.14 + hash(k, 9) * 0.26;
@@ -405,13 +501,14 @@ export class WorldMap {
       // stepped stone plinth the castle stands on
       const group = new THREE.Group();
       group.position.copy(this.w(px, py)).setY(ground);
-      const t1 = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.5, 0.26, 8), plinthMat);
-      const trim = new THREE.Mesh(new THREE.CylinderGeometry(2.38, 2.38, 0.05, 8), this.bronze);
-      const t2 = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.22, 0.2, 8), plinthMat);
+      const R = site.plinth, seg = site.seg;
+      const t1 = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.15, R, 0.26, seg), plinthMat);
+      const trim = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.12, R - 0.12, 0.05, seg), this.bronze);
+      const t2 = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.38, R - 0.28, 0.2, seg), plinthMat);
       t1.position.y = 0.13; trim.position.y = 0.27; t2.position.y = 0.39;
-      for (const t of [t1, t2, trim]) { t.rotation.y = Math.PI / 8; t.castShadow = t.receiveShadow = true; t.userData.locId = loc.id; }
+      for (const t of [t1, t2, trim]) { t.rotation.y = Math.PI / seg; t.castShadow = t.receiveShadow = true; t.userData.locId = loc.id; }
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(2.7, 0.07, 6, 64),
+        new THREE.TorusGeometry(site.ring, 0.07, 6, 64),
         new THREE.MeshStandardMaterial({ color: '#ffcf6b', emissive: '#ffb030', emissiveIntensity: 1.4, metalness: 0.5, roughness: 0.3 })
       );
       ring.rotation.x = Math.PI / 2; ring.position.y = 0.1; ring.visible = false;
@@ -837,20 +934,49 @@ function buildCastleVoxels({ style, stone, roof }) {
   });
 
   switch (style) {
-    case 'capital': {   // King's Landing: the red keep, the great sept, the walls
-      wall(7, 4, PAL.tan);
-      for (const [x, z] of [[-7, -7], [7, -7], [-7, 7], [7, 7]]) tower(x, z, 1.2, 7, PAL.tan, 'cone', PAL.copper, 0.3);
-      fill(-6, 0, -6, 7, 5, 5, PAL.red);
-      tower(-5, -5, 1.6, 14, PAL.red, 'cone', PAL.copper, 0.6);
-      tower(-1, -5, 1.6, 17, PAL.red, 'cone', PAL.copper, 0.6);
-      tower(-5, -1, 1.2, 11, PAL.red, 'cone', PAL.copper, 0.6);
-      fill(-3, 5, -4, 2, 5, 2, '#a86542');
-      squareCrown(-3, -4, 2, 10, '#a86542');
-      cyl(3, 3, 2.6, 0, 4, PAL.sand);
-      windows(3, 3, 2.6, 0, 4, 0.8);
-      dome(3, 3, 2.6, 4, PAL.slate);
-      cyl(4, -4, 1.8, 0, 3, PAL.wood, true);           // the old pit
-      cottages([[-5, 3], [-3, 5], [-5, 5], [-1, 2], [-1, 5], [-3, 2], [0, 4], [5, -1]]);
+    case 'capital': {
+      // King's Landing: a walled square city. The Red Keep stands on its hill at the
+      // back right, the domed Great Sept at the back left, and a straight main street
+      // runs from the south gate between neat blocks of houses.
+      const R = 14, wallC = PAL.sand, keepC = PAL.red;
+      wall(R, 4, wallC);
+      for (const [x, z] of [[-R, -R], [R, -R], [-R, R], [R, R]]) tower(x, z, 1.2, 6, wallC, 'cren', null, 0.3);
+      for (const [x, z] of [[0, -R], [-R, 0], [R, 0]]) tower(x, z, 1.3, 7, wallC, 'cren', null, 0.3);
+      tower(-2, R, 1, 6, wallC, 'cren', null, 0.4);            // south gatehouse
+      tower(2, R, 1, 6, wallC, 'cren', null, 0.4);
+
+      // Aegon's hill and the Red Keep
+      fill(2, 0, -12, 11, 2, 9, '#8f7a58');
+      fill(4, 2, -11, 7, 5, 6, keepC);
+      for (let x = 4; x <= 10; x++) for (const z of [-11, -6]) if ((x & 1) === 0) put(x, 7, z, keepC);
+      for (let z = -11; z <= -6; z++) for (const x of [4, 10]) if ((z & 1) === 0) put(x, 7, z, keepC);
+      for (const [x, z, h] of [[4, -11, 13], [10, -11, 15], [4, -6, 12], [10, -6, 12]]) tower(x, z, 1.4, h, keepC, 'cone', PAL.copper, 0.6);
+      fill(6, 7, -10, 3, 5, 3, '#a86542');
+      squareCrown(6, -10, 3, 12, '#a86542');
+      for (let y = 2; y < 6; y += 2) for (const x of [5, 7, 9]) put(x, y + 1, -5, GLOW);
+
+      // The Great Sept: round hall, slate dome, four slim spires
+      cyl(-7, -7, 3.5, 0, 5, PAL.sand);
+      windows(-7, -7, 3.5, 0, 5, 0.85);
+      dome(-7, -7, 3.5, 5, '#8a93a0');
+      for (const [x, z] of [[-11, -11], [-3, -11], [-11, -3], [-3, -3]]) tower(x, z, 0.6, 9, PAL.sand, 'cone', PAL.brass, 0);
+
+      // City blocks: 3×3 lots split into two houses, streets one voxel wide.
+      const cols = [-12, -8, -4, 2, 6, 10], rows = [-1, 3, 7, 11];
+      cols.forEach((bx, ci) => rows.forEach((bz, ri) => {
+        if (bz + 2 >= R) return;
+        const seed = ci * 7 + ri * 3;
+        for (const [z0, d] of [[bz, 2], [bz + 2, 1]]) {
+          const h = 1 + Math.floor(hash(seed, z0) * 3);
+          const c = HOUSE[(seed + z0) % HOUSE.length];
+          fill(bx, 0, z0, 3, h, d, c);
+          fill(bx, h, z0, 3, 1, d, ROOFS[(seed + d) % ROOFS.length]);
+          if (h > 1) put(bx + 1, 1, z0 + d - 1, hash(seed + 1, z0) < 0.6 ? GLOW : PAL.win);
+        }
+      }));
+      // market square in front of the keep, with a fountain
+      fill(-1, 0, -2, 3, 1, 3, '#8f7a58');
+      put(0, 1, -1, PAL.brass);
       break;
     }
     case 'basalt': {    // Dragonstone: black towers, red spikes
