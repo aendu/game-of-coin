@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-//  A GAME OF COIN — world data
+//  LIFE OF A LANNISTER — world data
 //  Everything content-related lives here so the world can grow
 //  by editing data only: add a location, flip a region to
 //  `unlocked: true`, add goods or events.

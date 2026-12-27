@@ -1,4 +1,4 @@
-# A Game of Coin
+# Life of a Lannister
 
 A turn-based trading game in the spirit of the classic 1984 *Drug Wars*, set in a fantasy realm and played on a voxel map table in the style of a model-maker's mechanical map, with sepia terrain, castles rising from stone plinths and tiny model towns.
 
