@@ -47,6 +47,9 @@ function boot() {
   $('#btn-continue').onclick = continueGame;
   $('#btn-how').onclick = showHelp;
   $('#btn-hof').onclick = showHof;
+  $('#h-day-btn').onclick = openLedger;
+  $('#ledger-close').onclick = closeLedger;
+  addEventListener('keydown', e => { if (e.key === 'Escape') closeLedger(); });
   $('#panel-toggle').onclick = () => { $('#panel').classList.toggle('collapsed'); layout(); };
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { setTab(b.dataset.tab); });
   new ResizeObserver(layout).observe($('#panel'));
@@ -122,7 +125,8 @@ function render() {
   $('#p-name').textContent = loc.name;
   $('#p-region').textContent = regionName(loc.region) + (game.isLastDay ? ' · final day' : '');
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  ({ market: renderMarket, travel: renderTravel, bank: renderBank, ledger: renderLedger })[tab]();
+  ({ market: renderMarket, travel: renderTravel, bank: renderBank })[tab]();
+  if (!$('#ledger').hidden) renderLedger();
 }
 
 function setStat(sel, text) {
@@ -216,12 +220,21 @@ function renderBank() {
   $('#tab-body').querySelectorAll('[data-bank]').forEach(b => b.onclick = () => bank(b.dataset.bank));
 }
 
+// Full-screen ledger, opened from the Day box in the top bar.
+function openLedger() {
+  if (!game) return;
+  renderLedger();
+  $('#ledger').hidden = false;
+  $('#ledger-body').scrollTop = 0;
+}
+function closeLedger() { $('#ledger').hidden = true; }
+
 function renderLedger() {
   const s = game.s, worth = game.worth;
   const inv = Object.entries(s.inventory).map(([id, i]) => `<div class="kv"><span>${goodById[id].name}</span><b>${i.qty}</b></div>`).join('')
     || '<p class="hint">Your wagon is empty.</p>';
   const best = s.stats.best;
-  $('#tab-body').innerHTML = `
+  $('#ledger-body').innerHTML = `
     <div class="card"><h3>Standing</h3>
       <div class="kv"><span>Net worth</span><b class="${worth < 0 ? 'red' : 'gold'}">${fmt(worth)}</b></div>
       <div class="kv"><span>Title</span><b>${rankFor(worth)}</b></div>
@@ -242,9 +255,9 @@ function renderLedger() {
   $('#btn-retire').onclick = async () => {
     const ok = await dialog({ title: 'Retire early?', body: `<p>Your journey ends now with a net worth of <b>${fmt(game.worth)}</b>. Unsold cargo is worthless.</p>`,
       actions: [{ label: 'Retire', cls: 'brass', value: true }, { label: 'Keep trading', cls: 'ghost', value: false }] });
-    if (ok) runEvents(game.retire());
+    if (ok) { closeLedger(); runEvents(game.retire()); }
   };
-  $('#btn-menu').onclick = () => { save(); toMenu(); };
+  $('#btn-menu').onclick = () => { save(); closeLedger(); toMenu(); };
 }
 
 function toMenu() {

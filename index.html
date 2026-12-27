@@ -28,7 +28,7 @@
   <div id="labels" aria-hidden="false"></div>
 
   <header id="hud" hidden>
-    <div class="stat"><small>Day</small><b id="h-day">1/30</b></div>
+    <button class="stat tap" id="h-day-btn" aria-label="Open ledger"><small>Day ▾</small><b id="h-day">1/30</b></button>
     <div class="stat"><small>Gold</small><b id="h-cash" class="gold">0</b></div>
     <div class="stat"><small>Debt</small><b id="h-debt" class="red">0</b></div>
     <div class="stat"><small>Cargo</small><b id="h-cargo">0/100</b></div>
@@ -48,7 +48,6 @@
       <button role="tab" data-tab="market" class="on">Market</button>
       <button role="tab" data-tab="travel">Travel</button>
       <button role="tab" data-tab="bank">Iron Bank</button>
-      <button role="tab" data-tab="ledger">Ledger</button>
     </nav>
     <div class="tab-body" id="tab-body"></div>
   </section>
@@ -67,6 +66,14 @@
       <p class="fine">An unofficial fan-made game. Not affiliated with any rights holder.</p>
     </div>
   </div>
+
+  <section id="ledger" class="fullscreen" hidden aria-label="Ledger">
+    <header class="fs-head">
+      <h2>Ledger</h2>
+      <button class="fs-close" id="ledger-close" aria-label="Close ledger">✕</button>
+    </header>
+    <div class="fs-body" id="ledger-body"></div>
+  </section>
 
   <div id="modal" class="screen" hidden>
     <div class="dialog" role="dialog" aria-modal="true">
