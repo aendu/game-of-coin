@@ -18,9 +18,15 @@ let busy = false;
 const log = [];
 
 // ── persistence ──────────────────────────────────────────────
-const save = () => { if (game && !game.s.over) localStorage.setItem(SAVE, JSON.stringify({ s: game.s, log })); };
-const loadSave = () => { try { return JSON.parse(localStorage.getItem(SAVE)); } catch { return null; } };
-const hof = () => { try { return JSON.parse(localStorage.getItem(HOF)) || []; } catch { return []; } };
+// Storage can be unavailable (private mode, sandboxed frames): never let it break the game.
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+const save = () => { if (game && !game.s.over) store.set(SAVE, { s: game.s, log }); };
+const loadSave = () => store.get(SAVE);
+const hof = () => store.get(HOF) || [];
 
 // ── boot ─────────────────────────────────────────────────────
 function boot() {
@@ -77,7 +83,7 @@ function newGame() {
   if (loadSave() && !$('#btn-continue').hidden) {
     return dialog({ title: 'Abandon your journey?', body: '<p>Starting anew will forfeit your current game.</p>',
       actions: [{ label: 'Start anew', cls: 'brass', value: true }, { label: 'Cancel', cls: 'ghost', value: false }] })
-      .then(ok => { if (ok) { localStorage.removeItem(SAVE); $('#btn-continue').hidden = true; newGame(); } });
+      .then(ok => { if (ok) { store.del(SAVE); $('#btn-continue').hidden = true; newGame(); } });
   }
   game = new Game();
   log.length = 0;
@@ -414,7 +420,7 @@ async function runEvents(queue) {
 }
 
 async function gameOver(ev) {
-  localStorage.removeItem(SAVE);
+  store.del(SAVE);
   const dead = ev.reason === 'dead';
   const scores = hof();
   const qualifies = !dead && (scores.length < 10 || ev.worth > scores[scores.length - 1].worth);
@@ -432,7 +438,7 @@ async function gameOver(ev) {
   if (qualifies) {
     scores.push({ name: (name || 'A nameless trader').trim().slice(0, 24), worth: ev.worth, rank: ev.rank, date: new Date().toISOString().slice(0, 10) });
     scores.sort((a, b) => b.worth - a.worth);
-    localStorage.setItem(HOF, JSON.stringify(scores.slice(0, 10)));
+    store.set(HOF, scores.slice(0, 10));
   }
   game = null;
   toMenu();
