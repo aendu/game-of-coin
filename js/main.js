@@ -426,7 +426,7 @@ async function runEvents(queue) {
       queue.unshift(...game.resolveOffer(ev, choice));
       if (choice === 'accept') addLog(`${ev.title}: accepted for ${fmt(ev.price)}.`);
     } else {
-      addLog(`<b>${ev.title}.</b> ${ev.text}`);
+      addLog(`<b>${/[.!?]$/.test(ev.title) ? ev.title : ev.title + '.'}</b> ${ev.text}`);
       await dialog({ title: ev.title, tone: ev.tone, body: `<p>${ev.text}</p>`, actions: [{ label: 'Onward', cls: 'brass' }] });
     }
     save(); render();

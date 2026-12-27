@@ -230,7 +230,7 @@ export class Game {
       inv.cost -= (inv.cost / inv.qty) * lost; inv.qty -= lost;
       if (inv.qty <= 0) delete s.inventory[id];
       ev.push({ kind: 'info', tone: 'bad', title: 'A Broken Axle',
-        text: `Your wagon lurches into a ditch. ${lost} ${goodById[id].name} spill into the mud and are lost.` });
+        text: `Your wagon lurches into a ditch. ${lost} ${goodById[id].name} spilled into the mud and ${lost === 1 ? 'is' : 'are'} lost.` });
     }
     return ev;
   }
