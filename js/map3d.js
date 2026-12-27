@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
-//  Voxel clockwork map, inspired by a mechanical map table:
-//  a brass-framed voxel continent, spinning gears, castles that
-//  rise out of the ground, and an astrolabe sun overhead.
+//  Voxel map table, after a model-maker's mechanical map: a
+//  sepia voxel continent on a dark sea, castles and tiny towns
+//  that rise from stone plinths, and an astrolabe sun overhead.
 // ─────────────────────────────────────────────────────────────
 import * as THREE from 'three';
 import { MAP, COAST, ISLANDS, LAKES, REGIONS, LOCATIONS, FUTURE_SITES } from './data.js';
@@ -66,45 +66,56 @@ export function regionAt(x, y) {
   return best;
 }
 
-// ── materials & textures ─────────────────────────────────────
+const VOX = 0.5;          // terrain voxel size (world units = map units)
+const BASE = -0.4;        // bottom of the land voxels
+const WATER_Y = 0.15;     // sea level
+const TOWN_LAND = 2.4;    // radius forced to be land under a castle
+const TOWN_FLAT = 4.2;    // radius levelled for the town
+
 function voxelTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 32;
   const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, 32, 32);
-  g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 2; g.strokeRect(1, 1, 30, 30);
-  g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1; g.strokeRect(3, 3, 26, 26);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-function waterTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = 'rgba(0,0,0,0.12)';
-  g.fillRect(0, 0, 64, 2); g.fillRect(0, 0, 2, 64);
+  g.strokeStyle = 'rgba(0,0,0,0.24)'; g.lineWidth = 2; g.strokeRect(1, 1, 30, 30);
+  g.strokeStyle = 'rgba(255,255,255,0.32)'; g.lineWidth = 1; g.strokeRect(3.5, 3.5, 25, 25);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(W + 40, H + 40);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+function seaTexture() {
+  // Faint wind streaks on a dark slate sea.
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 140; i++) {
+    const x = hash(i, 1) * 256, y = hash(i, 2) * 256, w = 20 + hash(i, 3) * 70;
+    g.fillStyle = hash(i, 4) > 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
+    g.fillRect(x, y, w, 1.5);
+    g.fillRect(x - 256, y, w, 1.5);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(6, 14);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 function makeEnvironment(renderer) {
-  // A warm candle-lit hall for the brass to reflect.
+  // A warm candle-lit hall for the bronze to reflect.
   const env = new THREE.Scene();
   const geo = new THREE.SphereGeometry(50, 32, 16);
   const cols = [];
-  const top = new THREE.Color('#ffe2b0'), bot = new THREE.Color('#1a120a');
+  const top = new THREE.Color('#ffdcaa'), bot = new THREE.Color('#1a120a');
   for (let i = 0; i < geo.attributes.position.count; i++) {
     const y = geo.attributes.position.getY(i) / 50;
     cols.push(...bot.clone().lerp(top, Math.pow((y + 1) / 2, 1.6)).toArray());
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   env.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-  const lamp = new THREE.Mesh(new THREE.BoxGeometry(20, 2, 20), new THREE.MeshBasicMaterial({ color: '#fff4dd' }));
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(20, 2, 20), new THREE.MeshBasicMaterial({ color: '#fff0d6' }));
   lamp.position.set(10, 40, 10); env.add(lamp);
   const pm = new THREE.PMREMGenerator(renderer);
   const tex = pm.fromScene(env, 0.04).texture;
@@ -112,30 +123,15 @@ function makeEnvironment(renderer) {
   return tex;
 }
 
-function gearGeometry(R, teeth, thick, holes = 5) {
-  const shape = new THREE.Shape();
-  const step = TAU / teeth, d = Math.max(0.35, R * 0.12);
-  for (let i = 0; i < teeth; i++) {
-    const a = i * step;
-    const pts = [[a, R - d], [a + step * 0.2, R], [a + step * 0.5, R], [a + step * 0.7, R - d]];
-    pts.forEach(([ang, r], k) => {
-      const x = Math.cos(ang) * r, y = Math.sin(ang) * r;
-      if (i === 0 && k === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
-    });
-  }
-  shape.closePath();
-  const hub = new THREE.Path(); hub.absarc(0, 0, R * 0.14, 0, TAU, true); shape.holes.push(hub);
-  for (let i = 0; i < holes; i++) {
-    const a = (i / holes) * TAU, h = new THREE.Path();
-    h.absarc(Math.cos(a) * R * 0.5, Math.sin(a) * R * 0.5, R * 0.2, 0, TAU, true);
-    shape.holes.push(h);
-  }
-  const g = new THREE.ExtrudeGeometry(shape, {
-    depth: thick, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 1, curveSegments: 6,
-  });
-  g.rotateX(-Math.PI / 2);
-  return g;
-}
+// Sepia map-table palette: tan, umber, slate and bronze.
+const TERRAIN = {
+  grass:  ['#a99572', '#9d977f', '#c2a374'],   // south / north / dorne
+  forest: ['#7a6e4b', '#66654f', '#8a7650'],
+  beach:  ['#cdb994', '#c3b9a0', '#d6bf92'],
+  hill:   ['#8e7957', '#857c69', '#a58560'],
+  stone: '#75695b', snow: '#e2dccc', ice: '#d3dcdf',
+};
+const LOCKED_TINT = new THREE.Color('#4a4843');
 
 // ── the map ──────────────────────────────────────────────────
 export class WorldMap {
@@ -143,26 +139,26 @@ export class WorldMap {
     this.canvas = canvas;
     this.labelLayer = labelLayer;
     this.handlers = handlers;
+    this.dof = handlers.dof || null;
     this.insets = { top: 0, bottom: 0, right: 0 };
     this.anims = [];
     this.castles = {};
     this.labels = [];
     this.current = null;
-    this.selected = null;
     this.timer = new THREE.Timer();
 
     const renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 2 : 1.75));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 0.95;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const scene = this.scene = new THREE.Scene();
-    scene.background = new THREE.Color('#120e0a');
-    scene.fog = new THREE.Fog('#120e0a', 90, 260);
+    scene.background = new THREE.Color('#1b1611');
+    scene.fog = new THREE.Fog('#1b1611', 110, 300);
     scene.environment = makeEnvironment(renderer);
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.5;
 
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.5, 600);
     this.view = { target: new THREE.Vector3(10, 0, 30), dist: 70, pitch: 0.98 };
@@ -171,6 +167,7 @@ export class WorldMap {
     this.brass = new THREE.MeshStandardMaterial({ color: '#b98a3e', metalness: 0.9, roughness: 0.32 });
     this.darkBrass = new THREE.MeshStandardMaterial({ color: '#6e4f22', metalness: 0.85, roughness: 0.45 });
     this.copper = new THREE.MeshStandardMaterial({ color: '#a4583a', metalness: 0.85, roughness: 0.4 });
+    this.bronze = new THREE.MeshStandardMaterial({ color: '#7d5a33', metalness: 0.75, roughness: 0.42 });
 
     this.buildLights();
     this.buildTerrain();
@@ -187,208 +184,246 @@ export class WorldMap {
     renderer.setAnimationLoop(() => this.tick());
   }
 
-  // grid (x,y) → world (x,z)
+  // map coords (x east, y south) → world (x, z)
   w(x, y) { return new THREE.Vector3(x - W / 2, 0, y - H / 2); }
-  heightAt(x, y) {
-    const xi = Math.max(0, Math.min(W - 1, Math.floor(x))), yi = Math.max(0, Math.min(H - 1, Math.floor(y)));
-    return this.heights[yi * W + xi];
+  cell(x, y) {
+    const i = Math.max(0, Math.min(this.GW - 1, Math.floor(x / VOX)));
+    const j = Math.max(0, Math.min(this.GH - 1, Math.floor(y / VOX)));
+    return j * this.GW + i;
   }
+  layerAt(x, y) { return this.layers[this.cell(x, y)]; }
+  isLand(x, y) { return this.layerAt(x, y) > 0; }
+  isOpen(x, y) { return this.openCell[this.cell(x, y)] === 1; }
+  heightAt(x, y) { const L = this.layerAt(x, y); return L ? BASE + L * VOX : WATER_Y; }
 
   buildLights() {
     const s = this.scene;
-    s.add(new THREE.HemisphereLight('#bcc7d6', '#3a2a18', 0.9));
-    const sun = this.sun = new THREE.DirectionalLight('#ffd9a0', 2.4);
+    s.add(new THREE.HemisphereLight('#a9b0b8', '#2a1d12', 0.6));
+    const sun = this.sun = new THREE.DirectionalLight('#ffd29a', 2.5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
     const c = sun.shadow.camera;
     c.left = c.bottom = -55; c.right = c.top = 55; c.near = 1; c.far = 220;
-    sun.shadow.bias = -0.0008;
-    sun.shadow.normalBias = 0.04;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.03;
     s.add(sun, sun.target);
   }
 
   buildTerrain() {
-    const land = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const cx = x + 0.5, cy = y + 0.5;
+    const S = VOX, GW = this.GW = Math.round(W / S), GH = this.GH = Math.round(H / S), N = GW * GH;
+    const land = new Uint8Array(N);
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+      const cx = (i + 0.5) * S, cy = (j + 0.5) * S;
       let l = inPoly(cx, cy, COAST);
       for (const is of ISLANDS) if (Math.hypot(cx - is.c[0], cy - is.c[1]) <= is.r) l = true;
       for (const lk of LAKES) if (Math.hypot(cx - lk.c[0], cy - lk.c[1]) <= lk.r) l = false;
-      land[y * W + x] = l ? 1 : 0;
+      for (const loc of LOCATIONS) if (Math.hypot(cx - loc.pos[0], cy - loc.pos[1]) <= TOWN_LAND) l = true;
+      land[j * GW + i] = l ? 1 : 0;
     }
-    // make sure every castle stands on land
-    for (const loc of LOCATIONS) {
-      const [px, py] = loc.pos;
-      for (let y = Math.floor(py - 2); y <= py + 2; y++) for (let x = Math.floor(px - 2); x <= px + 2; x++)
-        if (Math.hypot(x + 0.5 - px, y + 0.5 - py) <= 2.2) land[y * W + x] = 1;
-    }
-    // distance to the sea (BFS)
-    const dist = new Int16Array(W * H).fill(-1), q = [];
-    for (let i = 0; i < W * H; i++) if (!land[i]) { dist[i] = 0; q.push(i); }
+    // distance to the sea, in cells (BFS)
+    const dist = new Int16Array(N).fill(-1), q = [];
+    for (let k = 0; k < N; k++) if (!land[k]) { dist[k] = 0; q.push(k); }
     for (let qi = 0; qi < q.length; qi++) {
-      const i = q[qi], x = i % W, y = (i / W) | 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-        const j = ny * W + nx;
-        if (dist[j] < 0) { dist[j] = dist[i] + 1; q.push(j); }
+      const k = q[qi], i = k % GW, j = (k / GW) | 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ni = i + di, nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= GW || nj >= GH) continue;
+        const n = nj * GW + ni;
+        if (dist[n] < 0) { dist[n] = dist[k] + 1; q.push(n); }
       }
     }
-    const heights = this.heights = new Uint8Array(W * H);
-    const kind = new Uint8Array(W * H); // 0 grass 1 forest 2 beach 3 hill 4 stone 5 snow 6 ice-wall
+
+    const layers = this.layers = new Uint8Array(N);
+    const kind = new Uint8Array(N);   // 0 grass 1 forest 2 beach 3 hill 4 stone 5 snow 6 the Wall
+    const open = this.openCell = new Uint8Array(N);
     const unlocked = new Set(REGIONS.filter(r => r.unlocked).map(r => r.id));
-    this.unlockedCell = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = y * W + x;
-      if (!land[i]) continue;
-      let h = 1 + Math.min(2, Math.floor(dist[i] / 4)) + Math.floor(fbm(x * 0.09, y * 0.09) * 2.2);
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+      const k = j * GW + i;
+      if (!land[k]) continue;
+      const x = (i + 0.5) * S, y = (j + 0.5) * S, dm = dist[k] * S;
+      let h = 0.7 + Math.min(1.4, dm * 0.22) + fbm(x * 0.09, y * 0.09) * 1.6;
       let mount = 0;
       for (const r of RANGES) {
         const d = segDist(x, y, r.a, r.b);
         if (d < r.r) mount += r.h * Math.pow(1 - d / r.r, 1.4) * (0.55 + 0.6 * vnoise(x * 0.4, y * 0.4));
       }
-      h += Math.round(mount);
-      let k = 0;
-      if (dist[i] <= 1) k = 2;
-      else if (mount > 4) k = h > 8 ? 5 : 4;
-      else if (mount > 1.5 || h >= 4) k = 3;
-      else if (fbm(x * 0.17 + 40, y * 0.17) > 0.6) k = 1;
-      if (y >= 27 && y <= 28) { h = 9; k = 6; }   // the Wall
-      if (y < 27 && k !== 6 && h > 2) k = 5;
-      heights[i] = Math.max(1, Math.min(12, h));
-      kind[i] = k;
-      if (unlocked.has(regionAt(x, y))) this.unlockedCell[i] = 1;
+      h += mount;
+      let kd = 0;
+      if (dm <= 1) kd = 2;
+      else if (mount > 4) kd = h > 8 ? 5 : 4;
+      else if (mount > 1.5 || h >= 3.6) kd = 3;
+      else if (fbm(x * 0.17 + 40, y * 0.17) > 0.6) kd = 1;
+      if (y >= 27 && y < 29) { h = 8.5; kd = 6; }      // the Wall
+      if (y < 27 && kd !== 6 && h > 2.2) kd = 5;
+      let L = Math.max(2, Math.round((h - BASE) / S));
+      if (kd === 1 && hash(i, j) > 0.62) L += 1;        // tree canopy bumps
+      layers[k] = Math.min(40, L);
+      kind[k] = kd;
+      if (unlocked.has(regionAt(x, y))) open[k] = 1;
     }
+    // level the ground under each town
     for (const loc of LOCATIONS) {
-      const [px, py] = loc.pos, base = Math.min(3, this.heightAt(px, py));
-      for (let y = Math.floor(py - 3); y <= py + 3; y++) for (let x = Math.floor(px - 3); x <= px + 3; x++)
-        if (Math.hypot(x + 0.5 - px, y + 0.5 - py) <= 2.6) { heights[y * W + x] = base; if (kind[y * W + x] === 1) kind[y * W + x] = 0; }
+      const [px, py] = loc.pos;
+      const base = Math.min(5, Math.max(3, this.layerAt(px, py)));
+      for (let j = Math.floor((py - TOWN_FLAT) / S); j <= (py + TOWN_FLAT) / S; j++)
+        for (let i = Math.floor((px - TOWN_FLAT) / S); i <= (px + TOWN_FLAT) / S; i++) {
+          const k = j * GW + i;
+          if (!layers[k] || Math.hypot((i + 0.5) * S - px, (j + 0.5) * S - py) > TOWN_FLAT) continue;
+          layers[k] = base;
+          if (kind[k] === 1 || kind[k] === 2) kind[k] = 0;
+        }
     }
 
-    const palette = (k, x, y) => {
-      const north = y < 101, dorne = y > 204;
-      const c = new THREE.Color([
-        north ? '#97a07c' : dorne ? '#c8a86a' : '#8f9a58',
-        north ? '#3f5a3c' : '#4e6a36',
-        dorne ? '#dcc18a' : '#cdbb8a',
-        dorne ? '#b48a55' : '#9b8a5e',
-        '#86827a', '#eef1f3', '#d6ecf5',
-      ][k]);
-      const v = 0.92 + hash(x * 7, y * 13) * 0.16;
-      return c.multiplyScalar(v);
+    const palette = (kd, i, j) => {
+      const y = j * S, band = y < 101 ? 1 : y > 204 ? 2 : 0;
+      const hex = [TERRAIN.grass[band], TERRAIN.forest[band], TERRAIN.beach[band], TERRAIN.hill[band],
+        TERRAIN.stone, TERRAIN.snow, TERRAIN.ice][kd];
+      return new THREE.Color(hex).multiplyScalar(0.9 + hash(i * 7, j * 13) * 0.18);
     };
-    const lockedTint = new THREE.Color('#6a6760');
 
-    // Count visible voxels: top + exposed sides only.
-    const cubes = [];
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = y * W + x, h = heights[i];
-      if (!h) continue;
-      let lo = h - 1;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy;
-        const nh = nx < 0 || ny < 0 || nx >= W || ny >= H ? 0 : heights[ny * W + nx];
-        lo = Math.min(lo, nh);
+    // Mesh only the faces you can see. Side walls are one tall quad whose
+    // texture repeats per voxel, so the grid look stays without the cost.
+    const pos = [], nor = [], col = [], uv = [], idx = [];
+    const quad = (p, n, top, bot, v) => {
+      const b = pos.length / 3;
+      for (const pt of p) pos.push(pt[0], pt[1], pt[2]);
+      for (let k = 0; k < 4; k++) nor.push(n[0], n[1], n[2]);
+      col.push(bot.r, bot.g, bot.b, top.r, top.g, top.b, top.r, top.g, top.b, bot.r, bot.g, bot.b);
+      uv.push(0, 0, 0, v, 1, v, 1, 0);
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    };
+    const side = new THREE.Color(), foot = new THREE.Color();
+    const Lat = (i, j) => (i < 0 || j < 0 || i >= GW || j >= GH ? 0 : layers[j * GW + i]);
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+      const k = j * GW + i, L = layers[k];
+      if (!L) continue;
+      const x0 = i * S - W / 2, x1 = x0 + S, z0 = j * S - H / 2, z1 = z0 + S, yt = BASE + L * S;
+      const c = palette(kind[k], i, j).multiplyScalar(0.72 + Math.min(0.24, L * 0.011));
+      if (!open[k]) c.lerp(LOCKED_TINT, 0.7).multiplyScalar(0.62);
+      quad([[x0, yt, z0], [x0, yt, z1], [x1, yt, z1], [x1, yt, z0]], [0, 1, 0], c, c, 1);
+      const sides = [
+        [Lat(i + 1, j), (yb) => [[x1, yb, z0], [x1, yt, z0], [x1, yt, z1], [x1, yb, z1]], [1, 0, 0]],
+        [Lat(i - 1, j), (yb) => [[x0, yb, z1], [x0, yt, z1], [x0, yt, z0], [x0, yb, z0]], [-1, 0, 0]],
+        [Lat(i, j + 1), (yb) => [[x1, yb, z1], [x1, yt, z1], [x0, yt, z1], [x0, yb, z1]], [0, 0, 1]],
+        [Lat(i, j - 1), (yb) => [[x0, yb, z0], [x0, yt, z0], [x1, yt, z0], [x1, yb, z0]], [0, 0, -1]],
+      ];
+      for (const [nL, pts, n] of sides) {
+        if (nL >= L) continue;
+        const span = L - nL;
+        side.copy(c).multiplyScalar(kind[k] === 6 ? 0.9 : 0.74);
+        foot.copy(side).multiplyScalar(span > 3 ? 0.5 : 0.78);
+        quad(pts(BASE + nL * S), n, side, foot, span);
       }
-      for (let k = Math.max(0, lo); k < h; k++) cubes.push(i, k);
     }
-    const count = cubes.length / 2;
-    const geo = new THREE.BoxGeometry(1, 1, 1);
-    const mat = new THREE.MeshStandardMaterial({ map: voxelTexture(), roughness: 0.92, metalness: 0, envMapIntensity: 0.5 });
-    const mesh = this.terrain = new THREE.InstancedMesh(geo, mat, count);
-    const m = new THREE.Matrix4(), col = new THREE.Color();
-    for (let n = 0; n < count; n++) {
-      const i = cubes[n * 2], k = cubes[n * 2 + 1], x = i % W, y = (i / W) | 0, h = heights[i];
-      m.makeTranslation(x - W / 2 + 0.5, k + 0.5 - 0.4, y - H / 2 + 0.5);
-      mesh.setMatrixAt(n, m);
-      col.copy(palette(kind[i], x, y));
-      if (k < h - 1) col.multiplyScalar(kind[i] === 6 ? 0.85 : 0.62);
-      if (!this.unlockedCell[i]) col.lerp(lockedTint, 0.72).multiplyScalar(0.62);
-      mesh.setColorAt(n, col);
-    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    geo.computeBoundingSphere();
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: voxelTexture(), roughness: 0.9, metalness: 0, envMapIntensity: 0.45 });
+    const mesh = this.terrain = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     mesh.castShadow = !coarse;
     this.scene.add(mesh);
+    this.stats = { quads: idx.length / 6 };
 
-    // The sea: a dark teal sheet with a voxel grid.
-    const water = new THREE.Mesh(
+    // The sea: dark slate, a little sheen.
+    const water = this.water = new THREE.Mesh(
       new THREE.PlaneGeometry(W + 40, H + 40),
-      new THREE.MeshStandardMaterial({ color: '#2a4f5c', map: waterTexture(), roughness: 0.35, metalness: 0.3, envMapIntensity: 0.6 })
+      new THREE.MeshStandardMaterial({ color: '#3a4853', map: seaTexture(), roughness: 0.26, metalness: 0.35, envMapIntensity: 0.7 })
     );
     water.rotation.x = -Math.PI / 2;
-    water.position.y = 0.2;
+    water.position.y = WATER_Y;
     water.receiveShadow = true;
-    this.water = water;
     this.scene.add(water);
   }
 
   buildFrame() {
-    // Brass table the map sits on, plus great gears turning beneath it.
+    // The map table: dark wood with a bronze rim.
     const fw = W + 40, fh = H + 40;
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(fw + 4, 3, fh + 4), this.darkBrass);
+    const wood = new THREE.MeshStandardMaterial({ color: '#2b1e14', roughness: 0.8, metalness: 0.05 });
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(fw + 6, 3, fh + 6), wood);
     plinth.position.y = -1.4;
     this.scene.add(plinth);
-    const rimGeo = new THREE.BoxGeometry(fw + 4, 1.2, 2);
-    for (const z of [-(fh / 2 + 1), fh / 2 + 1]) {
-      const r = new THREE.Mesh(rimGeo, this.brass); r.position.set(0, 0.3, z); this.scene.add(r);
+    for (const [w, d, x, z] of [[fw + 4, 1.6, 0, -(fh / 2 + 0.8)], [fw + 4, 1.6, 0, fh / 2 + 0.8], [1.6, fh + 4, -(fw / 2 + 0.8), 0], [1.6, fh + 4, fw / 2 + 0.8, 0]]) {
+      const r = new THREE.Mesh(new THREE.BoxGeometry(w, 1, d), this.bronze);
+      r.position.set(x, 0.2, z);
+      r.receiveShadow = true;
+      this.scene.add(r);
     }
-    const rimGeo2 = new THREE.BoxGeometry(2, 1.2, fh + 4);
-    for (const x of [-(fw / 2 + 1), fw / 2 + 1]) {
-      const r = new THREE.Mesh(rimGeo2, this.brass); r.position.set(x, 0.3, 0); this.scene.add(r);
-    }
-    this.gears = [];
-    const spots = [
-      [-fw / 2 - 2, -60, 12, 24, 1], [-fw / 2 - 4, -36, 8, 16, -1], [fw / 2 + 3, 10, 13, 26, -1],
-      [fw / 2 + 1, 34, 8, 16, 1], [-fw / 2 - 2, 70, 11, 22, -1], [fw / 2 + 2, -90, 10, 20, 1],
-      [0, -fh / 2 - 6, 9, 18, 1], [-14, fh / 2 + 5, 7, 14, -1], [6, fh / 2 + 7, 10, 20, 1],
-    ];
-    spots.forEach(([x, z, R, teeth, dir], i) => {
-      const g = new THREE.Mesh(gearGeometry(R, teeth, 0.8), i % 3 === 1 ? this.copper : this.brass);
-      g.position.set(x, -0.2 - (i % 2) * 0.9, z);
-      g.castShadow = g.receiveShadow = true;
-      g.userData.speed = (dir * 0.25) / R * 6;
-      this.gears.push(g);
-      this.scene.add(g);
-    });
   }
 
   buildCastles() {
-    const u = 0.3;
-    const box = new THREE.BoxGeometry(u, u, u);
-    const castleMat = new THREE.MeshStandardMaterial({ map: voxelTexture(), roughness: 0.85, envMapIntensity: 0.6 });
+    const u = 0.18;
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    const stoneMat = new THREE.MeshStandardMaterial({ map: voxelTexture(), roughness: 0.78, envMapIntensity: 0.6 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: '#ffb456', toneMapped: false });
+    const plinthMat = new THREE.MeshStandardMaterial({ color: '#6f604c', roughness: 0.85, flatShading: true, map: voxelTexture() });
+    const m = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+
     for (const loc of LOCATIONS) {
       const vox = buildCastleVoxels(loc.castle);
-      const mesh = new THREE.InstancedMesh(box, castleMat, vox.length);
-      const m = new THREE.Matrix4(), c = new THREE.Color();
-      vox.forEach(([x, y, z, color], n) => {
-        m.makeTranslation(x * u, y * u + u / 2, z * u);
+      const solid = vox.filter(v => v[3] !== GLOW), glow = vox.filter(v => v[3] === GLOW);
+      const mesh = new THREE.InstancedMesh(box, stoneMat, solid.length);
+      solid.forEach(([x, y, z, color], n) => {
+        m.makeScale(u, u, u).setPosition(x * u, y * u + u / 2, z * u);
         mesh.setMatrixAt(n, m);
-        c.set(color).multiplyScalar(0.9 + hash(x * 31 + n, y * 17 + z) * 0.2);
-        mesh.setColorAt(n, c);
+        mesh.setColorAt(n, c.set(color).multiplyScalar(0.88 + hash(x * 31 + n, y * 17 + z) * 0.24));
       });
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.userData.locId = loc.id;
+      const lights = new THREE.InstancedMesh(box, glowMat, Math.max(1, glow.length));
+      glow.forEach(([x, y, z], n) => { m.makeScale(u * 1.02, u * 1.02, u * 1.02).setPosition(x * u, y * u + u / 2, z * u); lights.setMatrixAt(n, m); });
+      lights.count = glow.length;
 
-      const group = new THREE.Group();
+      // the town: tiny cube houses around the castle, like a model village
       const [px, py] = loc.pos;
-      const ground = this.heightAt(px, py) - 0.4;
+      const ground = this.heightAt(px, py);
+      const houses = [];
+      const want = loc.castle.style === 'capital' ? 80 : 40;
+      for (let k = 0; k < want * 4 && houses.length < want; k++) {
+        const a = hash(k, px * 7) * TAU, r = 2.55 + hash(py * 3, k) * 1.5;
+        const hx = Math.cos(a) * r, hz = Math.sin(a) * r;
+        if (!this.isLand(px + hx, py + hz)) continue;
+        const w = 0.18 + hash(k, 3) * 0.2, d = 0.18 + hash(k, 5) * 0.2, h = 0.14 + hash(k, 9) * 0.26;
+        if (houses.some(o => Math.abs(o.x - hx) < (o.w + w) / 2 + 0.06 && Math.abs(o.z - hz) < (o.d + d) / 2 + 0.06)) continue;
+        houses.push({ x: hx, z: hz, w, d, h, k, y: this.heightAt(px + hx, py + hz) - ground });
+      }
+      const town = new THREE.InstancedMesh(box, stoneMat, Math.max(1, houses.length * 2));
+      let hn = 0;
+      for (const o of houses) {
+        town.setMatrixAt(hn, m.compose(p.set(o.x, o.y + o.h / 2, o.z), q, sc.set(o.w, o.h, o.d)));
+        town.setColorAt(hn++, c.set(HOUSE[o.k % HOUSE.length]).multiplyScalar(0.9 + hash(o.k, 1) * 0.2));
+        town.setMatrixAt(hn, m.compose(p.set(o.x, o.y + o.h + 0.03, o.z), q, sc.set(o.w * 1.1, 0.06, o.d * 1.1)));
+        town.setColorAt(hn++, c.set(ROOFS[o.k % ROOFS.length]));
+      }
+      town.count = hn;
+      town.castShadow = town.receiveShadow = true;
+
+      // stepped stone plinth the castle stands on
+      const group = new THREE.Group();
       group.position.copy(this.w(px, py)).setY(ground);
-      const gear = new THREE.Mesh(gearGeometry(1.9, 14, 0.3, 4), this.brass);
-      gear.position.y = 0.02;
-      gear.receiveShadow = true;
-      gear.userData.locId = loc.id;
+      const t1 = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.5, 0.26, 8), plinthMat);
+      const trim = new THREE.Mesh(new THREE.CylinderGeometry(2.38, 2.38, 0.05, 8), this.bronze);
+      const t2 = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.22, 0.2, 8), plinthMat);
+      t1.position.y = 0.13; trim.position.y = 0.27; t2.position.y = 0.39;
+      for (const t of [t1, t2, trim]) { t.rotation.y = Math.PI / 8; t.castShadow = t.receiveShadow = true; t.userData.locId = loc.id; }
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(2.4, 0.1, 6, 48),
-        new THREE.MeshStandardMaterial({ color: '#ffcf6b', emissive: '#ffb030', emissiveIntensity: 1.2, metalness: 0.5, roughness: 0.3 })
+        new THREE.TorusGeometry(2.7, 0.07, 6, 64),
+        new THREE.MeshStandardMaterial({ color: '#ffcf6b', emissive: '#ffb030', emissiveIntensity: 1.4, metalness: 0.5, roughness: 0.3 })
       );
-      ring.rotation.x = Math.PI / 2; ring.position.y = 0.3; ring.visible = false;
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.1; ring.visible = false;
       const tower = new THREE.Group();
-      tower.position.y = 0.32;
-      tower.add(mesh);
-      group.add(gear, ring, tower);
+      tower.position.y = 0.49;
+      tower.add(mesh, lights);
+      const townGroup = new THREE.Group();
+      townGroup.add(town);
+      group.add(t1, trim, t2, ring, tower, townGroup);
       this.scene.add(group);
       const top = Math.max(...vox.map(v => v[1])) * u + u;
-      this.castles[loc.id] = { group, gear, ring, tower, mesh, top: ground + top + 0.6, spin: 0.3 };
+      this.castles[loc.id] = { group, ring, tower, town: townGroup, mesh, picks: [mesh, t1, t2], top: ground + 0.49 + top + 0.4 };
     }
   }
 
@@ -396,8 +431,7 @@ export class WorldMap {
     // Drifting voxel clouds over the uncharted realm.
     const cells = [];
     for (let y = 2; y < H - 2; y += 3) for (let x = 2; x < W - 2; x += 3) {
-      const i = y * W + x;
-      if (!this.heights[i] || this.unlockedCell[i] || hash(x, y + 99) < 0.84) continue;
+      if (!this.isLand(x, y) || this.isOpen(x, y) || hash(x, y + 99) < 0.84) continue;
       if (Math.hypot(x - 64, (y - 150) * 1.1) < 34) continue;   // keep the Crownlands clear
       cells.push([x, y]);
     }
@@ -413,7 +447,7 @@ export class WorldMap {
     }
     const mesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshStandardMaterial({ color: '#d9d4c8', transparent: true, opacity: 0.5, roughness: 1, depthWrite: false }),
+      new THREE.MeshStandardMaterial({ color: '#cfc6b4', transparent: true, opacity: 0.45, roughness: 1, depthWrite: false }),
       puffs.length
     );
     mesh.frustumCulled = false;
@@ -563,7 +597,7 @@ export class WorldMap {
     const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
-    const targets = Object.values(this.castles).flatMap(c => [c.mesh, c.gear]);
+    const targets = Object.values(this.castles).flatMap(c => c.picks);
     const hit = ray.intersectObjects(targets, false)[0];
     if (hit) this.handlers.onSelect?.(hit.object.userData.locId);
   }
@@ -578,6 +612,12 @@ export class WorldMap {
     // Shift the image so the focus point sits in the uncovered part of the screen.
     this.camera.setViewOffset(w, h, this.insets.right / 2, (this.insets.bottom - this.insets.top) / 2, w, h);
     this.camera.updateProjectionMatrix();
+    // Tilt-shift: blur the bands above and below the uncovered view, like a miniature.
+    if (this.dof) {
+      const top = this.insets.top, bot = h - this.insets.bottom, span = bot - top;
+      const a = top + span * 0.04, b = top + span * 0.24, c = bot - span * 0.18, d = bot;
+      this.dof.style.setProperty('--dof', `linear-gradient(to bottom, #000 ${a}px, transparent ${b}px, transparent ${c}px, #000 ${d}px)`);
+    }
   }
 
   flyTo(x, z, dist = this.view.dist, dur = 1.2) {
@@ -623,15 +663,14 @@ export class WorldMap {
     return new THREE.QuadraticBezierCurve3(a.clone().setY(a.y + 1), mid, b.clone().setY(b.y + 1));
   }
 
-  // The castle rises out of the ground on its gear, as on a clockwork map.
+  // The castle and its town rise out of the map, as on a mechanical map table.
   rise(locId, delay = 0) {
     const c = this.castles[locId];
-    c.tower.scale.y = 0.001;
-    c.spin = 4;
-    this.anims.push({ t: -delay, dur: 1.4, step: k => {
+    c.tower.scale.y = c.town.scale.y = 0.001;
+    this.anims.push({ t: -delay, dur: 1.6, step: k => {
       const e = k < 1 ? 1 - Math.pow(1 - k, 3) * Math.cos(k * 4) : 1;
       c.tower.scale.y = Math.max(0.001, e);
-      c.spin = 0.3 + (1 - k) * 4;
+      c.town.scale.y = Math.max(0.001, Math.min(1, k * 1.8));
     } });
   }
   riseAll() {
@@ -687,9 +726,7 @@ export class WorldMap {
       if (k >= 1) this.fly = null;
     }
 
-    for (const g of this.gears) g.rotation.y += g.userData.speed * dt;
     for (const c of Object.values(this.castles)) {
-      c.gear.rotation.y += c.spin * dt;
       if (c.ring.visible) c.ring.scale.setScalar(1 + Math.sin(t * 3) * 0.04);
     }
     this.rings.forEach((r, i) => { r.rotation.z += r.userData.speed * dt * (i % 2 ? -1 : 1); });
@@ -699,7 +736,7 @@ export class WorldMap {
     const v = this.view;
     this.camera.position.set(v.target.x, Math.sin(v.pitch) * v.dist, v.target.z + Math.cos(v.pitch) * v.dist);
     this.camera.lookAt(v.target);
-    this.sun.position.set(v.target.x + 40, 70, v.target.z + 30);
+    this.sun.position.set(v.target.x + 45, 55, v.target.z + 22);
     this.sun.target.position.copy(v.target);
     const span = THREE.MathUtils.clamp(v.dist * 0.9, 40, 140);
     const sc = this.sun.shadow.camera;
@@ -726,78 +763,152 @@ export class WorldMap {
 }
 
 // ── castle designs (voxel coords: x/z centred on 0, y up) ────
+// Wood, sandstone, slate and bronze, with lit windows, after the
+// model-maker look of a mechanical map table.
+const GLOW = 'glow';
+const PAL = {
+  tan: '#cfae7c', sand: '#d8c39a', wood: '#b08a5a', dark: '#5e4129', slate: '#4c5563',
+  copper: '#9a5b36', brass: '#d0a85c', win: '#22180f', red: '#9e5a3a',
+};
+const HOUSE = ['#c9ab7c', '#b8955f', '#d6c19a', '#a88a62', '#bfa27a', '#9c8a70'];
+const ROOFS = ['#6e4a2e', '#4c5563', '#8a5a36', '#5a4a3a'];
+
 function buildCastleVoxels({ style, stone, roof }) {
   const v = new Map();
-  const put = (x, y, z, c) => v.set(`${x},${y},${z}`, [x, y, z, c]);
+  const key = (x, y, z) => `${x},${y},${z}`;
+  const put = (x, y, z, c) => v.set(key(x, y, z), [x, y, z, c]);
   const fill = (x0, y0, z0, w, h, d, c) => {
     for (let x = x0; x < x0 + w; x++) for (let y = y0; y < y0 + h; y++) for (let z = z0; z < z0 + d; z++) put(x, y, z, c);
   };
-  const ring = (r, h, c, gate = true) => {
-    for (let x = -r; x <= r; x++) for (let z = -r; z <= r; z++) {
-      if (Math.max(Math.abs(x), Math.abs(z)) !== r) continue;
-      if (gate && z === r && Math.abs(x) <= 0) { put(x, h - 1, z, c); continue; }
-      for (let y = 0; y < h; y++) put(x, y, z, c);
-      if ((x + z) % 2 === 0) put(x, h, z, c);
+  const disc = (cx, cz, r, y, c, shell = false) => {
+    const R = Math.ceil(r);
+    for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
+      const d = Math.hypot(x, z);
+      if (d <= r + 0.35 && (!shell || d > r - 0.75)) put(cx + x, y, cz + z, c);
     }
   };
-  const tower = (x, z, h, c, cap, s = 1) => {
-    fill(x, 0, z, s, h, s, c);
-    if (cap) { fill(x, h, z, s, 1, s, cap); if (s === 1) put(x, h + 1, z, cap); else fill(x, h + 1, z, 1, 1, 1, cap); }
+  const cyl = (cx, cz, r, y0, h, c, shell) => { for (let y = y0; y < y0 + h; y++) disc(cx, cz, r, y, c, shell); };
+  const cone = (cx, cz, r, y0, c) => {
+    let y = y0;
+    for (let rr = r; rr > 0.2; rr -= 0.55) disc(cx, cz, rr, y++, c);
+    put(cx, y, cz, c); put(cx, y + 1, cz, PAL.brass);
   };
-  const dark = '#2b2a2e';
+  const dome = (cx, cz, r, y0, c) => {
+    const R = Math.ceil(r);
+    for (let y = 0; y <= R; y++) disc(cx, cz, Math.sqrt(Math.max(0, r * r - y * y)), y0 + y, c);
+    put(cx, y0 + R + 1, cz, PAL.brass); put(cx, y0 + R + 2, cz, PAL.brass);
+  };
+  const crown = (cx, cz, r, y, c) => {
+    const R = Math.ceil(r);
+    for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
+      const d = Math.hypot(x, z);
+      if (d <= r + 0.35 && d > r - 0.75 && ((x + z) & 1) === 0) put(cx + x, y, cz + z, c);
+    }
+  };
+  const windows = (cx, cz, r, y0, h, glow = 0.5) => {
+    const R = Math.floor(r + 0.35);
+    for (let y = y0 + 1; y < y0 + h - 1; y += 3)
+      for (const [dx, dz] of [[R, 0], [-R, 0], [0, R], [0, -R]])
+        put(cx + dx, y, cz + dz, hash(cx * 13 + dx * 5 + y, cz * 7 + dz * 3) < glow ? GLOW : PAL.win);
+  };
+  const tower = (cx, cz, r, h, c, top = 'cone', topC = roof, glow = 0.45) => {
+    cyl(cx, cz, r, 0, h, c);
+    windows(cx, cz, r, 0, h, glow);
+    if (top === 'cone') cone(cx, cz, r + 0.6, h, topC);
+    else if (top === 'dome') dome(cx, cz, r, h, topC);
+    else { disc(cx, cz, r + 0.6, h, c); crown(cx, cz, r + 0.6, h + 1, c); }
+  };
+  const wall = (r, h, c, gate = true) => {
+    for (let x = -r; x <= r; x++) for (let z = -r; z <= r; z++) {
+      if (Math.max(Math.abs(x), Math.abs(z)) !== r) continue;
+      const g = gate && z === r && Math.abs(x) <= 1;
+      for (let y = g ? h - 1 : 0; y < h; y++) put(x, y, z, c);
+      if (((x + z) & 1) === 0) put(x, h, z, c);
+    }
+  };
+  const squareCrown = (x0, z0, s, y, c) => {
+    for (let x = x0; x < x0 + s; x++) for (let z = z0; z < z0 + s; z++)
+      if ((x === x0 || z === z0 || x === x0 + s - 1 || z === z0 + s - 1) && ((x + z) & 1) === 0) put(x, y, z, c);
+  };
+  const cottages = (spots, c = PAL.tan) => spots.forEach(([x, z], i) => {
+    const h = 1 + (i % 2);
+    fill(x, 0, z, 1, h, 1, HOUSE[i % HOUSE.length]);
+    put(x, h, z, ROOFS[i % ROOFS.length]);
+  });
+
   switch (style) {
-    case 'capital':
-      ring(5, 3, stone);
-      for (const [x, z] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) tower(x, z, 5, stone, roof);
-      fill(-2, 0, -3, 4, 7, 4, '#b04a3a');               // the Red Keep
-      fill(-1, 7, -2, 2, 2, 2, roof);
-      tower(-4, -3, 8, '#b04a3a', roof);
-      tower(2, 1, 4, stone, '#d9c27a', 2);                 // great sept
-      put(2, 6, 1, '#e8d48a');
-      fill(-3, 0, 2, 2, 2, 2, stone); fill(-3, 2, 2, 2, 1, 2, roof);
+    case 'capital': {   // King's Landing: the red keep, the great sept, the walls
+      wall(7, 4, PAL.tan);
+      for (const [x, z] of [[-7, -7], [7, -7], [-7, 7], [7, 7]]) tower(x, z, 1.2, 7, PAL.tan, 'cone', PAL.copper, 0.3);
+      fill(-6, 0, -6, 7, 5, 5, PAL.red);
+      tower(-5, -5, 1.6, 14, PAL.red, 'cone', PAL.copper, 0.6);
+      tower(-1, -5, 1.6, 17, PAL.red, 'cone', PAL.copper, 0.6);
+      tower(-5, -1, 1.2, 11, PAL.red, 'cone', PAL.copper, 0.6);
+      fill(-3, 5, -4, 2, 5, 2, '#a86542');
+      squareCrown(-3, -4, 2, 10, '#a86542');
+      cyl(3, 3, 2.6, 0, 4, PAL.sand);
+      windows(3, 3, 2.6, 0, 4, 0.8);
+      dome(3, 3, 2.6, 4, PAL.slate);
+      cyl(4, -4, 1.8, 0, 3, PAL.wood, true);           // the old pit
+      cottages([[-5, 3], [-3, 5], [-5, 5], [-1, 2], [-1, 5], [-3, 2], [0, 4], [5, -1]]);
       break;
-    case 'basalt':
-      fill(-1, 0, -1, 3, 10, 3, stone);
-      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(x, 10, z, roof);
-      put(0, 11, 0, roof);
-      tower(-4, 1, 7, stone, roof);
-      tower(4, -1, 8, stone, roof);
-      fill(-4, 0, 0, 9, 2, 1, stone);
-      fill(-2, 0, 3, 5, 3, 1, dark);
-      put(-2, 3, 3, dark); put(2, 3, 3, dark);
+    }
+    case 'basalt': {    // Dragonstone: black towers, red spikes
+      const lava = '#6a2a22';
+      fill(-3, 0, -3, 7, 11, 7, stone);
+      windows(0, 0, 3, 0, 11, 0.55);
+      squareCrown(-3, -3, 7, 11, stone);
+      for (const [x, z] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) { put(x, 12, z, lava); put(x, 13, z, lava); }
+      tower(-6, 2, 1.3, 16, stone, 'cone', lava, 0.5);
+      tower(6, -2, 1.3, 14, stone, 'cone', lava, 0.5);
+      tower(1, -6, 1, 12, stone, 'cone', lava, 0.5);
+      fill(-6, 0, 0, 13, 3, 1, stone);
+      fill(-2, 0, 4, 5, 2, 3, '#2b2a2e');
       break;
-    case 'port':
-      ring(4, 2, stone);
-      fill(3, 0, -4, 1, 9, 1, '#e7e1d2');
-      put(3, 9, -4, '#ffd27a'); put(3, 10, -4, roof);
-      for (const [x, z] of [[-2, -2], [0, 1], [-2, 1]]) { fill(x, 0, z, 2, 2, 2, '#c9b996'); fill(x, 2, z, 2, 1, 2, roof); }
-      tower(1, -2, 5, stone, roof);
+    }
+    case 'port': {      // Duskendale: lighthouse and harbour
+      wall(6, 3, stone);
+      tower(4, -4, 1.3, 18, PAL.sand, 'cren', null, 0.25);
+      put(4, 20, -4, GLOW); put(4, 21, -4, GLOW);
+      cone(4, -4, 1.3, 22, PAL.slate);
+      tower(-2, -2, 2, 10, stone, 'cone', roof, 0.5);
+      cottages([[2, 2], [3, 4], [-4, 3], [-2, 4], [0, 3], [4, 1], [-4, 1]]);
+      fill(7, 0, 1, 2, 1, 2, '#6b5a45');
       break;
-    case 'keep':
-      ring(4, 2, stone);
-      fill(-2, 0, -2, 4, 5, 4, stone);
-      fill(-1, 5, -1, 2, 1, 2, roof);
-      for (const [x, z] of [[-2, -2], [1, -2], [-2, 1], [1, 1]]) put(x, 5, z, stone);
-      tower(3, -4, 4, stone, roof);
+    }
+    case 'keep': {      // Rosby: square keep with four turrets
+      wall(6, 3, stone);
+      fill(-3, 0, -3, 7, 8, 7, stone);
+      windows(0, 0, 3, 0, 8, 0.5);
+      squareCrown(-3, -3, 7, 8, stone);
+      for (const [x, z] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) tower(x, z, 1, 11, stone, 'cone', roof, 0.4);
+      cottages([[-5, 4], [5, 4], [-5, -5], [5, -4]]);
       break;
-    case 'manor':
-      fill(-3, 0, -1, 6, 3, 3, stone);
-      fill(-3, 3, -1, 6, 1, 3, roof);
-      fill(-3, 4, 0, 6, 1, 1, roof);
-      tower(3, -1, 6, stone, roof, 2);
-      fill(-4, 0, 3, 8, 1, 1, '#6e5a3a');                // fence
-      fill(-4, 0, -3, 1, 1, 6, '#6e5a3a');
+    }
+    case 'manor': {     // Stokeworth: great hall, tower and barns
+      wall(7, 1, PAL.dark);
+      fill(-5, 0, -2, 10, 4, 5, stone);
+      for (let x = -4; x <= 4; x += 2) put(x, 2, 2, hash(x, 2) < 0.6 ? GLOW : PAL.win);
+      for (let k = 0; k < 3; k++) fill(-5, 4 + k, -2 + k, 10, 1, 5 - 2 * k, roof);
+      tower(5, -1, 1.8, 9, stone, 'cone', roof, 0.5);
+      fill(-6, 0, 4, 2, 2, 2, PAL.wood); fill(-6, 2, 4, 2, 1, 2, roof);
+      fill(3, 0, 4, 3, 2, 2, PAL.wood); fill(3, 2, 4, 3, 1, 2, roof);
       break;
-    case 'ruin': {
-      const hs = [10, 7, 11, 6, 9];
+    }
+    case 'ruin': {      // Harrenhal: five vast towers, their tops melted
+      const hs = [17, 13, 19, 11, 15];
       hs.forEach((h, i) => {
-        const a = (i / 5) * TAU, x = Math.round(Math.cos(a) * 4), z = Math.round(Math.sin(a) * 4);
-        fill(x, 0, z, 2, h - 1, 2, i % 2 ? stone : '#47443f');
-        put(x, h - 1, z, dark); put(x + 1, h - 2, z + 1, dark);
+        const a = (i / 5) * TAU - Math.PI / 2, x = Math.round(Math.cos(a) * 5), z = Math.round(Math.sin(a) * 5);
+        const c = i % 2 ? stone : '#47443f';
+        cyl(x, z, 2, 0, h, c);
+        windows(x, z, 2, 0, h, 0.15);
+        for (let y = h - 4; y < h; y++) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++)
+          if (hash(x * 9 + dx + y, z * 7 + dz) < ((y - (h - 4)) / 4) * 0.85) v.delete(key(x + dx, y, z + dz));
+          else if (y === h - 1 && v.has(key(x + dx, y, z + dz))) put(x + dx, y, z + dz, '#2a2826');
       });
-      ring(5, 2, stone, true);
-      for (let i = 0; i < 10; i++) v.delete(`${-5 + i},2,5`);
-      fill(-1, 0, -1, 3, 3, 3, '#3d3a36');
+      cyl(0, 0, 7.2, 0, 3, stone, true);
+      for (const [x, z] of [[0, 7], [1, 7], [-7, 2], [-7, 3], [6, -4]]) for (let y = 0; y < 3; y++) v.delete(key(x, y, z));
+      fill(-2, 0, -2, 5, 4, 5, '#3d3a36');
       break;
     }
   }

@@ -1,6 +1,6 @@
 # A Game of Coin
 
-A turn-based trading game in the spirit of the classic 1984 *Drug Wars*, set in a fantasy realm and played on a voxel clockwork map table, a nod to the famous mechanical-map title sequence.
+A turn-based trading game in the spirit of the classic 1984 *Drug Wars*, set in a fantasy realm and played on a voxel map table in the style of a model-maker's mechanical map, with sepia terrain, castles rising from stone plinths and tiny model towns.
 
 **Buy low. Sell high. Pay your debts.** You have 30 days to turn 2,000 gold dragons and a 5,500 gold debt to the Iron Bank into a fortune.
 
@@ -50,7 +50,7 @@ index.html            page shell, HUD, panel, dialogs
 css/style.css         mobile-first styles (bottom sheet → side panel on desktop)
 js/data.js            ALL content: goods, towns, regions, coastline, ranks, tuning
 js/game.js            pure game logic (no DOM): market, travel, events, combat
-js/map3d.js           three.js voxel map: terrain, gears, castles, fog, astrolabe
+js/map3d.js           three.js voxel map: terrain mesher, castles & towns, fog, astrolabe
 js/main.js            UI controller that wires logic + map + DOM together
 vendor/three/         three.js r188 (vendored, so there are no CDN dependencies)
 tests/sim.test.js     plays 3,000 random games to check the logic

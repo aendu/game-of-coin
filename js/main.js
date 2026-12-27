@@ -32,7 +32,7 @@ const hof = () => store.get(HOF) || [];
 // ── boot ─────────────────────────────────────────────────────
 function boot() {
   try {
-    map = new WorldMap($('#map'), $('#labels'), { onSelect: askTravel, onLocked: lockedSite });
+    map = new WorldMap($('#map'), $('#labels'), { onSelect: askTravel, onLocked: lockedSite, dof: $('#dof') });
   } catch (e) {
     console.error(e);
     $('#loading').innerHTML = '<p>Your browser could not start WebGL. Try another browser or device.</p>';
@@ -74,7 +74,7 @@ function startUI() {
   $('#panel').classList.remove('collapsed');
   map.setCurrent(game.s.location);
   layout();
-  map.focus(game.s.location, 55);
+  map.focus(game.s.location, 40);
   map.riseAll();
   setTab('market');
   render();

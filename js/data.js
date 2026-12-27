@@ -98,7 +98,7 @@ export const LOCATIONS = [
     blurb: 'The capital. Home to the Iron Throne, the Iron Bank\'s counting house, and the finest cutpurses of Flea Bottom.',
     bank: true, police: 'Gold Cloaks', robbers: 'Cutpurses from Flea Bottom',
     bias: { lace: 1.15, dornish: 1.1, wildfire: 0.9 },
-    castle: { style: 'capital', stone: '#c9b48a', roof: '#9c2f25' },
+    castle: { style: 'capital', stone: '#c9b48a', roof: '#9a5b36' },
   },
   {
     id: 'dragonstone', name: 'Dragonstone', region: 'crownlands', pos: [84, 154],
@@ -112,7 +112,7 @@ export const LOCATIONS = [
     blurb: 'A busy port on Crackclaw Point. Myrish and Lysene traders drop anchor here.',
     police: 'Harbour watchmen', robbers: 'Wharf rats',
     bias: { lace: 0.85, sourleaf: 0.85 },
-    castle: { style: 'port', stone: '#b7a98d', roof: '#2f4a6b' },
+    castle: { style: 'port', stone: '#b7a98d', roof: '#4c5563' },
   },
   {
     id: 'rosby', name: 'Rosby', region: 'crownlands', pos: [62, 153],
@@ -126,7 +126,7 @@ export const LOCATIONS = [
     blurb: 'Rich farmland and an even richer cellar. Lady Stokeworth\'s feasts drink the realm dry.',
     police: 'Stokeworth guards', robbers: 'Hedge knights fallen on hard times',
     bias: { dornish: 0.85, sourleaf: 1.1 },
-    castle: { style: 'manor', stone: '#bfae88', roof: '#4d6b2f' },
+    castle: { style: 'manor', stone: '#bfae88', roof: '#7a5232' },
   },
   {
     id: 'harrenhal', name: 'Harrenhal', region: 'crownlands', pos: [50, 136],
