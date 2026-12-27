@@ -4,6 +4,7 @@
 import { Game, fmt, rankFor } from './game.js';
 import { CONFIG, GOODS, LOCATIONS, REGIONS } from './data.js';
 import { WorldMap } from './map3d.js';
+import { goodIcon } from './icons.js';
 
 const $ = s => document.querySelector(s);
 const SAVE = 'goc.save.v1', HOF = 'goc.hof.v1';
@@ -140,7 +141,7 @@ function setTab(t) {
   layout();
 }
 
-function swatch(g) { return `<span class="swatch" style="background:${g.color}">${g.icon}</span>`; }
+const swatch = goodIcon;
 
 function renderMarket() {
   const s = game.s;
