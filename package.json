@@ -1,0 +1,11 @@
+{
+  "name": "a-game-of-coin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A voxel trading game set in a fantasy realm. Static site, no build step.",
+  "scripts": {
+    "test": "node tests/sim.test.js",
+    "start": "npx --yes http-server -c-1 -p 8080 ."
+  }
+}

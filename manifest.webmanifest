@@ -1,0 +1,10 @@
+{
+  "name": "A Game of Coin",
+  "short_name": "Game of Coin",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#120e0a",
+  "theme_color": "#120e0a",
+  "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

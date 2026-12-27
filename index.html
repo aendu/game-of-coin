@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#120e0a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="A voxel trading game: buy low, sell high across a clockwork map of the realm. Pay your debts.">
+  <title>A Game of Coin</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js" } }
+  </script>
+</head>
+<body class="menu">
+  <canvas id="map" aria-label="Map of the realm"></canvas>
+  <div id="labels" aria-hidden="false"></div>
+
+  <header id="hud" hidden>
+    <div class="stat"><small>Day</small><b id="h-day">1/30</b></div>
+    <div class="stat"><small>Gold</small><b id="h-cash" class="gold">0</b></div>
+    <div class="stat"><small>Debt</small><b id="h-debt" class="red">0</b></div>
+    <div class="stat"><small>Cargo</small><b id="h-cargo">0/100</b></div>
+    <div class="stat health"><small>Health</small><span class="bar"><i id="h-health"></i></span></div>
+  </header>
+
+  <section id="panel" hidden>
+    <button class="panel-head" id="panel-toggle" aria-label="Toggle panel">
+      <span class="grip"></span>
+      <span class="where">
+        <small id="p-region">The Crownlands</small>
+        <strong id="p-name">King's Landing</strong>
+      </span>
+      <span class="chev">▾</span>
+    </button>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="market" class="on">Market</button>
+      <button role="tab" data-tab="travel">Travel</button>
+      <button role="tab" data-tab="bank">Iron Bank</button>
+      <button role="tab" data-tab="ledger">Ledger</button>
+    </nav>
+    <div class="tab-body" id="tab-body"></div>
+  </section>
+
+  <div id="title" class="screen">
+    <div class="title-card">
+      <div class="sigil" aria-hidden="true"></div>
+      <h1><span>A Game of</span>Coin</h1>
+      <p class="tag">Buy low. Sell high. Pay your debts.</p>
+      <div class="menu">
+        <button id="btn-continue" class="brass" hidden>Continue</button>
+        <button id="btn-new" class="brass">New Game</button>
+        <button id="btn-how" class="ghost">How to Play</button>
+        <button id="btn-hof" class="ghost">Hall of Fame</button>
+      </div>
+      <p class="fine">An unofficial fan-made game. Not affiliated with any rights holder.</p>
+    </div>
+  </div>
+
+  <div id="modal" class="screen" hidden>
+    <div class="dialog" role="dialog" aria-modal="true">
+      <h2 id="m-title"></h2>
+      <div id="m-body"></div>
+      <div id="m-actions" class="actions"></div>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="loading" class="screen"><p>The gears are turning…</p></div>
+
+  <noscript><p class="noscript">This game needs JavaScript and WebGL.</p></noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
