@@ -8,6 +8,10 @@ It runs in the browser, is built for phones first, and needs no build step. You 
 
 ## Play
 
+<img src="assets/qr.png" alt="QR code: scan to play" width="220">
+
+Scan to play on your phone: https://aendu.github.io/game-of-coin/
+
 ### On GitHub Pages
 1. Push this folder to a **public** GitHub repository.
 2. Go to **Settings → Pages**.
