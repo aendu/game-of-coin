@@ -236,6 +236,8 @@ export class WorldMap {
     this.buildFrame();
     this.buildCastles();
     this.buildFog();
+    this.unlocked = REGIONS.filter(r => r.unlocked).map(r => r.id);
+    this.meshedFor = true;
     this.buildAstrolabe();
     this.buildToken();
     this.buildLabels();
@@ -299,8 +301,8 @@ export class WorldMap {
 
     const layers = this.layers = new Uint8Array(N);
     const kind = new Uint8Array(N);   // 0 grass 1 forest 2 beach 3 hill 4 stone 5 snow 6 the Wall
-    const open = this.openCell = new Uint8Array(N);
-    const unlocked = new Set(REGIONS.filter(r => r.unlocked).map(r => r.id));
+    const regionIdx = this.regionIdx = new Uint8Array(N);
+    this.kind = kind;
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
       const k = j * GW + i;
       if (!land[k]) continue;
@@ -323,7 +325,7 @@ export class WorldMap {
       if (kd === 1 && hash(i, j) > 0.55) L += 1 + (hash(j, i) > 0.7 ? 1 : 0);   // little tree tops
       layers[k] = Math.min(255, L);
       kind[k] = kd;
-      if (unlocked.has(regionAt(x, y))) open[k] = 1;
+      regionIdx[k] = REGIONS.findIndex(r => r.id === regionAt(x, y));
     }
     // level the ground under each town
     for (const loc of LOCATIONS) {
@@ -332,16 +334,35 @@ export class WorldMap {
       for (let j = Math.floor((py - R) / S); j <= (py + R) / S; j++)
         for (let i = Math.floor((px - R) / S); i <= (px + R) / S; i++) {
           const k = j * GW + i;
-          if (!layers[k] || Math.hypot((i + 0.5) * S - px, (j + 0.5) * S - py) > R) continue;
+          if (!layers[k] || kind[k] === 6 || Math.hypot((i + 0.5) * S - px, (j + 0.5) * S - py) > R) continue;
           layers[k] = base;
           if (kind[k] === 1 || kind[k] === 2) kind[k] = 0;
         }
     }
 
+    this.meshTerrain(REGIONS.filter(r => r.unlocked).map(r => r.id));
+
+    // The sea: dark slate, a little sheen.
+    const water = this.water = new THREE.Mesh(
+      new THREE.PlaneGeometry(W + 40, H + 40),
+      new THREE.MeshStandardMaterial({ color: '#3a4853', map: seaTexture(), roughness: 0.26, metalness: 0.35, envMapIntensity: 0.7 })
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = WATER_Y;
+    water.receiveShadow = true;
+    this.scene.add(water);
+  }
+
+  // Colour and mesh the terrain; open regions in full colour, the rest in mist.
+  meshTerrain(unlocked) {
     // ── greedy mesher ──────────────────────────────────────
     // Neighbouring faces that look alike merge into one quad. UVs are in
     // world units (one texture tile per voxel), and the shader adds a
     // per-voxel colour jitter, so it still reads as individual blocks.
+    const S = VOX, GW = this.GW, GH = this.GH, N = GW * GH, layers = this.layers, kind = this.kind;
+    const open = this.openCell = new Uint8Array(N);
+    const openIdx = new Set(unlocked.map(id => REGIONS.findIndex(r => r.id === id)));
+    for (let k = 0; k < N; k++) open[k] = openIdx.has(this.regionIdx[k]) ? 1 : 0;
     const band = j => (j * S < 101 ? 1 : j * S > 204 ? 2 : 0);
     const keyOf = k => (layers[k] ? ((layers[k] << 6) | (kind[k] << 3) | (open[k] << 2) | band((k / GW) | 0)) + 1 : 0);
     const colorOf = (k, out) => {
@@ -419,21 +440,13 @@ export class WorldMap {
     const geo = B.geometry();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: voxelTexture(), roughness: 0.9, metalness: 0, envMapIntensity: 0.45 });
     voxelJitter(mat, S);
+    if (this.terrain) { this.scene.remove(this.terrain); this.terrain.geometry.dispose(); this.terrain.material.dispose(); this.terrain.material.map?.dispose(); }
     const mesh = this.terrain = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     mesh.castShadow = !coarse;
     this.scene.add(mesh);
     this.stats = { quads: B.n, cells: N };
 
-    // The sea: dark slate, a little sheen.
-    const water = this.water = new THREE.Mesh(
-      new THREE.PlaneGeometry(W + 40, H + 40),
-      new THREE.MeshStandardMaterial({ color: '#3a4853', map: seaTexture(), roughness: 0.26, metalness: 0.35, envMapIntensity: 0.7 })
-    );
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = WATER_Y;
-    water.receiveShadow = true;
-    this.scene.add(water);
   }
 
   buildFrame() {
@@ -526,10 +539,12 @@ export class WorldMap {
 
   buildFog() {
     // Drifting voxel clouds over the uncharted realm.
+    if (this.fog) { this.scene.remove(this.fog.mesh); this.fog.mesh.geometry.dispose(); }
     const cells = [];
     for (let y = 2; y < H - 2; y += 3) for (let x = 2; x < W - 2; x += 3) {
       if (!this.isLand(x, y) || this.isOpen(x, y) || hash(x, y + 99) < 0.84) continue;
-      if (Math.hypot(x - 64, (y - 150) * 1.1) < 34) continue;   // keep the Crownlands clear
+      // keep a clear margin next to open land
+      if ([[-5, 0], [5, 0], [0, -5], [0, 5]].some(([dx, dy]) => this.isLand(x + dx, y + dy) && this.isOpen(x + dx, y + dy))) continue;
       cells.push([x, y]);
     }
     const puffs = [];
@@ -608,6 +623,16 @@ export class WorldMap {
     add(0.8, 5.6, -1.8, 1.6, 1.2, 0.15, '#9c2f25');
     g.visible = false;
     this.scene.add(g);
+    // and a little cog for sea voyages
+    const sh = this.shipToken = new THREE.Group();
+    const addS = (x, y, z, w, h, d, color) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w * u, h * u, d * u), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+      m.position.set(x * u, y * u, z * u); m.castShadow = true; sh.add(m);
+    };
+    addS(0, 0.6, 0, 3, 1.2, 7, '#5a3b22'); addS(0, 1.4, -2.6, 2.4, 0.6, 1.6, '#6b4423'); addS(0, 1.4, 2.8, 2.2, 0.8, 1.2, '#6b4423');
+    addS(0, 4, 0, 0.3, 6, 0.3, '#3a2a1a'); addS(0, 4.4, 0.2, 3.6, 3.4, 0.15, '#e6dcc4'); addS(0, 7.3, 0, 1, 0.5, 0.1, '#9c2f25');
+    sh.visible = false;
+    this.scene.add(sh);
   }
 
   buildLabels() {
@@ -619,7 +644,7 @@ export class WorldMap {
       el.addEventListener('click', e => { e.stopPropagation(); this.handlers.onSelect?.(loc.id); });
       layer.appendChild(el);
       const c = this.castles[loc.id];
-      this.labels.push({ el, pos: c.group.position.clone().setY(c.top + 1.2), id: loc.id, kind: 'loc' });
+      this.labels.push({ el, pos: c.group.position.clone().setY(c.top + 1.2), id: loc.id, kind: 'loc', name: loc.name, locked: !REGIONS.find(r => r.id === loc.region).unlocked });
     }
     for (const site of FUTURE_SITES) {
       const el = document.createElement('button');
@@ -636,7 +661,7 @@ export class WorldMap {
       el.textContent = r.name;
       layer.appendChild(el);
       const [x, y] = r.label;
-      this.labels.push({ el, pos: this.w(x, y).setY(r.unlocked ? 9 : 17), kind: 'region', unlocked: r.unlocked });
+      this.labels.push({ el, pos: this.w(x, y).setY(r.unlocked ? 9 : 17), kind: 'region', unlocked: !!r.unlocked, region: r.id });
     }
   }
 
@@ -731,6 +756,29 @@ export class WorldMap {
 
   overview() { this.flyTo(6, 20, 165, 2); }
 
+  // Lift the mist from newly opened regions (and raise their castles).
+  setUnlocked(ids, animate = false) {
+    const before = this.unlocked || REGIONS.filter(r => r.unlocked).map(r => r.id);
+    const same = ids.length === before.length && ids.every(id => before.includes(id));
+    this.unlocked = [...ids];
+    if (!same || !this.meshedFor) { this.meshTerrain(ids); this.buildFog(); this.meshedFor = true; }
+    for (const l of this.labels) {
+      if (l.kind === 'region') { l.unlocked = ids.includes(l.region); l.el.classList.toggle('open', l.unlocked); l.pos.y = l.unlocked ? 9 : 17; }
+    }
+    if (animate) for (const loc of LOCATIONS) if (ids.includes(loc.region) && !before.includes(loc.region)) this.rise(loc.id, 0.3 + Math.random() * 0.8);
+  }
+  // Which towns the player can travel to now (the rest get a lock).
+  setAccess(reachable, near) {
+    this.reachable = new Set(reachable);
+    this.near = new Set(near || reachable);
+    for (const l of this.labels) {
+      if (l.kind !== 'loc') continue;
+      l.locked = !this.reachable.has(l.id) && l.id !== this.current;
+      l.el.classList.toggle('locked', l.locked);
+      l.el.innerHTML = `<span>${l.locked ? '🔒 ' : ''}${l.name}</span>`;
+    }
+    this.drawRoutes();
+  }
   setCurrent(locId) {
     this.current = locId;
     for (const [id, c] of Object.entries(this.castles)) c.ring.visible = id === locId;
@@ -745,7 +793,7 @@ export class WorldMap {
     if (!from) return;
     const mat = new THREE.LineDashedMaterial({ color: '#f0c36a', dashSize: 0.8, gapSize: 0.6, transparent: true, opacity: 0.8 });
     for (const [id, c] of Object.entries(this.castles)) {
-      if (id === this.current) continue;
+      if (id === this.current || (this.near && !this.near.has(id))) continue;
       const curve = this.arc(from.group.position, c.group.position, 0.7);
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(40)), mat);
       line.computeLineDistances();
@@ -770,18 +818,21 @@ export class WorldMap {
       c.town.scale.y = Math.max(0.001, Math.min(1, k * 1.8));
     } });
   }
+  // Castles rise nearest-first, all within about two seconds.
   riseAll() {
-    LOCATIONS.forEach((l, i) => this.rise(l.id, 0.25 + i * 0.22));
+    const here = this.castles[this.current]?.group.position || this.view.target;
+    const order = LOCATIONS.map(l => ({ id: l.id, d: this.castles[l.id].group.position.distanceTo(here) })).sort((a, b) => a.d - b.d);
+    order.forEach((o, i) => this.rise(o.id, 0.2 + Math.min(1.8, i * 0.12)));
   }
 
-  travel(fromId, toId) {
+  travel(fromId, toId, mode = 'land') {
     return new Promise(resolve => {
       const a = this.castles[fromId].group.position, b = this.castles[toId].group.position;
       const curve = this.arc(a, b, 1);
-      const tok = this.token;
+      const tok = mode === 'land' ? this.token : this.shipToken;
       tok.visible = true;
       const dist = Math.max(this.view.dist, Math.min(110, a.distanceTo(b) * 2.2 + 24));
-      const dur = 1.3 + a.distanceTo(b) * 0.025;
+      const dur = Math.min(3.6, 1.3 + a.distanceTo(b) * 0.025);
       this.fly = null;
       const d0 = this.view.dist;
       this.anims.push({ t: 0, dur, step: k => {
@@ -850,7 +901,7 @@ export class WorldMap {
       p.copy(l.pos).project(this.camera);
       const visible = p.z < 1 && Math.abs(p.x) < 1.2 && Math.abs(p.y) < 1.2;
       let show = visible;
-      if (l.kind === 'loc') show = visible && (far < 120 || l.id === this.current);
+      if (l.kind === 'loc') show = visible && (l.locked ? far > 45 && far < 190 : far < 120 || l.id === this.current);
       if (l.kind === 'site') show = visible && far > 55 && far < 190;
       if (l.kind === 'region') show = visible && (l.unlocked ? far > 70 : far > 45);
       l.el.style.display = show ? '' : 'none';
@@ -1019,6 +1070,82 @@ function buildCastleVoxels({ style, stone, roof }) {
       tower(5, -1, 1.8, 9, stone, 'cone', roof, 0.5);
       fill(-6, 0, 4, 2, 2, 2, PAL.wood); fill(-6, 2, 4, 2, 1, 2, roof);
       fill(3, 0, 4, 3, 2, 2, PAL.wood); fill(3, 2, 4, 3, 1, 2, roof);
+      break;
+    }
+    case 'inn': {       // the Inn at the Crossroads: a long timber inn and a stable
+      fill(-5, 0, -3, 9, 3, 6, PAL.wood);
+      for (let k = 0; k < 3; k++) fill(-5, 3 + k, -3 + k, 9, 1, 6 - 2 * k, roof);
+      fill(2, 3, -1, 1, 4, 1, '#6b5a45');
+      for (let x = -4; x <= 2; x += 2) { put(x, 1, 2, hash(x, 5) < 0.7 ? GLOW : PAL.win); put(x, 2, 2, PAL.win); }
+      fill(-4, 0, 4, 4, 2, 3, PAL.dark); fill(-4, 2, 4, 4, 1, 3, roof);
+      put(5, 0, 3, PAL.dark); put(5, 1, 3, PAL.dark); put(5, 2, 3, PAL.brass);
+      break;
+    }
+    case 'twins': {     // two castles facing each other across the Green Fork, joined by a bridge
+      fill(-1, 0, -9, 3, 1, 19, '#3a4853');
+      for (const x0 of [-8, 3]) {
+        fill(x0, 0, -4, 5, 9, 8, stone);
+        squareCrown(x0, -4, 5, 9, stone);
+        for (let y = 2; y < 8; y += 3) { put(x0 + 2, y, 4, hash(x0, y) < 0.5 ? GLOW : PAL.win); }
+        tower(x0 + 2, -5, 1, 12, stone, 'cone', roof, 0.4);
+      }
+      fill(-3, 4, -1, 7, 1, 3, stone);
+      for (let x = -3; x <= 3; x += 2) { put(x, 5, -1, stone); put(x, 5, 1, stone); }
+      break;
+    }
+    case 'wall': {      // a fort of the Night's Watch under the Wall
+      fill(-9, 0, -8, 19, 13, 3, '#d3dcdf');
+      for (let x = -9; x <= 9; x += 2) put(x, 13, -8, '#d3dcdf');
+      fill(-4, 0, -3, 7, 4, 6, stone); squareCrown(-4, -3, 6, 4, stone);
+      tower(5, 1, 1.3, 8, stone, 'cren', null, 0.5);
+      for (let k = 0; k < 9; k++) fill(-8 + k, k, -5, 2, 1, 1, PAL.dark);    // the switchback stair
+      cottages([[-6, 3], [-3, 5], [1, 5]]);
+      break;
+    }
+    case 'rock': {      // Casterly Rock: a castle carved into a mountain of stone
+      for (let y = 0; y < 10; y++) disc(0, 0, 8.5 - y * 0.75, y, y % 3 === 2 ? '#8f7a5a' : '#a08a64');
+      fill(-2, 10, -2, 5, 4, 5, stone); squareCrown(-2, -2, 5, 14, stone);
+      for (const [x, z] of [[-3, 2], [3, -2], [1, 3]]) { cyl(x, z, 0.8, 8, 7, stone); put(x, 15, z, roof); put(x, 16, z, PAL.brass); }
+      for (let y = 2; y < 9; y += 3) for (const [x, z] of [[7 - y * 0.7, 0], [0, 7 - y * 0.7], [-(7 - y * 0.7), 0]]) put(Math.round(x), y, Math.round(z), GLOW);
+      break;
+    }
+    case 'eyrie': {     // the Eyrie: slender white towers on a mountain spire
+      for (let y = 0; y < 9; y++) disc(0, 0, 4.5 - y * 0.35, y, y % 2 ? '#8a8378' : '#7b746a');
+      cyl(0, 0, 2.2, 9, 3, stone);
+      for (const [x, z, h] of [[-1, -1, 9], [2, 1, 7], [-2, 2, 6], [1, -2, 8]]) {
+        cyl(x, z, 0.8, 12, h, stone);
+        cone(x, z, 1.2, 12 + h, roof);
+        put(x + 1, 14, z, GLOW);
+      }
+      break;
+    }
+    case 'hightower': { // the Hightower of Oldtown (and Starfall's pale tower)
+      fill(-4, 0, -4, 9, 6, 9, stone);
+      fill(-3, 6, -3, 7, 6, 7, stone);
+      fill(-2, 12, -2, 5, 6, 5, stone);
+      fill(-1, 18, -1, 3, 5, 3, stone);
+      for (const [y, r] of [[6, 4], [12, 3], [18, 2]]) squareCrown(-r, -r, 2 * r + 1, y, stone);
+      fill(-1, 23, -1, 3, 1, 3, GLOW); put(0, 24, 0, GLOW);
+      for (let y = 2; y < 22; y += 4) put(0, y, y < 6 ? 4 : y < 12 ? 3 : y < 18 ? 2 : 1, GLOW);
+      cottages([[-7, 5], [6, 5], [-6, -6], [6, -6], [5, 7]]);
+      break;
+    }
+    case 'drum': {      // Storm's End: one vast round drum tower
+      cyl(0, 0, 8, 0, 3, stone, true);
+      cyl(0, 0, 4.6, 0, 12, stone);
+      disc(0, 0, 5.2, 12, stone); crown(0, 0, 5.2, 13, stone);
+      windows(0, 0, 4.6, 0, 12, 0.4);
+      for (let y = 2; y < 11; y += 4) { put(3, y, 3, GLOW); put(-3, y, -3, PAL.win); }
+      break;
+    }
+    case 'dome': {      // Sunspear: sandstone walls, a golden dome, the Spear Tower
+      wall(8, 3, stone);
+      fill(-4, 0, -4, 9, 4, 9, stone);
+      dome(0, 0, 3.6, 4, roof);
+      tower(-5, -5, 1, 12, stone, 'dome', roof, 0.5);
+      tower(5, -5, 0.8, 15, stone, 'cone', roof, 0.5);
+      for (let x = -3; x <= 3; x += 2) put(x, 2, 4, GLOW);
+      cottages([[-6, 3], [6, 3], [-3, 6], [4, 6]]);
       break;
     }
     case 'ruin': {      // Harrenhal: five vast towers, their tops melted

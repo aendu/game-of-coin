@@ -2,7 +2,7 @@
 
 A turn-based trading game in the spirit of the classic 1984 *Drug Wars*, set in a fantasy realm and played on a voxel map table in the style of a model-maker's mechanical map, with sepia terrain, castles rising from stone plinths and tiny model towns.
 
-**Buy low. Sell high. Pay your debts.** You have 30 days to turn 2,000 gold dragons and a 5,500 gold debt to the Iron Bank into a fortune.
+**Buy low. Sell high. Pay your debts.** Winter comes in 120 days. Start with 20 gold dragons and a 55-gold debt to the Iron Bank, trade across the Crownlands, and strike ten deals with the great lords to open the rest of the realm.
 
 It runs in the browser, is built for phones first, and needs no build step. You can host it on GitHub Pages as is.
 
@@ -31,21 +31,48 @@ Then open http://localhost:8080.
 
 ## How it plays
 
-| Mechanic | In this game |
-|---|---|
-| Boroughs | Six Crownlands towns: King's Landing, Dragonstone, Duskendale, Rosby, Stokeworth, Harrenhal |
-| Drugs | Valyrian Steel, Shade of the Evening, Wildfire, Dragonglass, Dornish Red, Myrish Lace, Milk of the Poppy, Sourleaf |
-| Trenchcoat | Your wagon: 100 cargo, can be upgraded by passing wainwrights |
-| Loan shark | The Iron Bank of Braavos: 10% interest a day, collectors visit if you owe too much |
-| Bank | Your vault in King's Landing: 5% interest a day, safe from thieves |
-| Police | Gold Cloaks and local guards. Run, bribe, surrender your cargo, or fight |
-| Guns | Sellswords: hire up to 4 to fight beside you |
-| Muggings | Cutpurses, outlaws, smugglers, the Brotherhood without Banners |
-| Hospital | Wandering maesters heal you for a price |
+**Money.** 100 bronze pennies = 1 silver stag, 100 silver = 1 gold dragon. Cheap bulk goods are priced in bronze, luxuries in gold.
 
-Every town has its own price leanings. Dragonglass is cheap on Dragonstone and poppy is cheap in Rosby. Random market news causes crashes and booms. Your score is gold + vault − debt on day 30. The top 10 scores are kept in a local Hall of Fame.
+**Trade.** Prices change every day in every town. Staple goods are sold everywhere. Others can only be *bought* in a few places, such as dragonglass on Dragonstone, wildfire in King's Landing, or Valyrian steel in Oldtown and Casterly Rock, but they *sell* for much more elsewhere. Each region has its own resources, such as northern furs, Casterly gold ore, Tarth sapphires or Dornish sand steeds. You can only buy them at home, and the larger towns and cities pay well for them. Markets have depth: a big trade moves the price against you for the rest of the day.
 
-**Controls:** tap a castle or use the **Travel** tab to move. Drag to pan the map, and pinch or scroll to zoom.
+**Travel.** One day within a region, 2–9 days between regions, with a toll at the border. Islands need the ferry (Dragonstone) or a ship. A cog opens sea routes, and sea travel is faster along the coast but risks storms and reavers. Horses shorten overland trips. Sellsword wages, horse feed, ship crews, storage rent and interest are paid every day.
+
+**Goals.** Ten deals, each opening a region, a building or new goods, and each with a catch:
+
+| # | Goal | Where | Needs | Opens | Catch |
+|---|---|---|---|---|---|
+| 1 | A Lannister Always Pays His Debts | King's Landing | Clear your debt | Cheaper loans, Littlefinger | — |
+| 2 | The Master of Coin's Writ | King's Landing | 250g net worth, pay 150g | Riverlands | 2% of Riverlands sales |
+| 3 | A Frey Alliance | The Twins | 400g dowry, 40 Dornish Red, 40 Myrish Lace | The North | The Rains of Castamere |
+| 4 | Hear Me Roar | The Golden Tooth | 1,200g net worth, pay 500g | Westerlands | 10% lion's share |
+| 5 | The Bloody Gate | The Bloody Gate | Stone Crow guides, 1,000g worth, 80 lace, 60 poppy | The Vale | The Moon Door |
+| 6 | The Iron Price | Pyke (by ship) | A ship, 3 fights won, 200g tribute | Iron Islands | Guards hate reavers |
+| 7 | The Hand's Tourney | King's Landing | Win the lists (100g entry) | The Reach | Wounds, 10-day wait |
+| 8 | The Onion Knight | Storm's End (by ship) | 300 onions, 100 salt | Stormlands | You lose your fingertips |
+| 9 | Unbowed, Unbent, Unbroken | Sunspear | Dornish guide, 2 Valyrian blades, 40 Arbor Gold | Dorne | Desert heat, poison |
+| 10 | The Long Night | Eastwatch-by-the-Sea | Goals 3 & 7, 200 dragonglass, 100 furs, 150 grain | Victory: final fortune × 1.5 | Before day 120 |
+
+Deliveries can be made over several trips. Each completed goal adds **renown**: +15% trade volume in every market.
+
+**Buildings.** None of them are free. The Iron Bank and the Street of Steel (armour), the Alchemists' Guild and the Flea Bottom fence are in King's Landing. There are shipwrights in Duskendale and Lannisport, the maester's tower in Rosby, stables and a wainwright in Stokeworth, and the sellsword camp at Harrenhal. The Inn at the Crossroads sells rest and rumours, and White Harbor has a warehouse. Lannisport has an assay office, Oldtown has the Citadel's ravens, and Bitterbridge has a desert outfitter.
+
+**Danger.** Guards and thieves on every road, worse in the wild regions. Run, bribe, surrender your cargo, or fight with hired sellswords. Armour takes the sting out. After day 60 winter is coming: furs grow dearer and the North grows colder.
+
+**Score.** Gold + vault − debt when winter comes on day 120. Top 10 in a local Hall of Fame.
+
+**Controls:** tap a castle or use the **Travel** tab to move, and the **Town** tab for goals and buildings. Tap the **Day** box for your ledger. Drag to pan the map, and pinch or scroll to zoom.
+
+## Balance
+
+`npm run balance` plays 300 full campaigns for each of three bot players. The bots only see what a player sees: today's prices in their town and the ranges. Latest run:
+
+| Player | Median fortune | Top 10% | Goals done (median) |
+|---|---|---|---|
+| Chases goals in order | 10,100g | 24,200g | 5 of 10 |
+| Crownlands only, no goals | 9,000g | 13,100g | 0 |
+| Naive (buys below average) | 6,700g | 11,200g | 0 |
+
+Goals 1–4 and 7 are reached by most players by mid-game. Goals 5, 6, 8 and 9 are late and costly, and the full ten is a real achievement.
 
 ## Project layout
 
@@ -57,20 +84,15 @@ js/game.js            pure game logic (no DOM): market, travel, events, combat
 js/map3d.js           three.js voxel map: terrain mesher, castles & towns, fog, astrolabe
 js/main.js            UI controller that wires logic + map + DOM together
 vendor/three/         three.js r188 (vendored, so there are no CDN dependencies)
-tests/sim.test.js     plays 3,000 random games to check the logic
+tests/sim.test.js     1,500 random games pressing every button + all 10 goals in order
+tests/balance.js      bot players for balancing (`npm run balance`)
 ```
 
 Run the logic test with `npm test` (needs Node 18 or later).
 
-## Expanding the world
+## Changing the world
 
-The rest of the realm is already on the map, shrouded in mist. It's built to grow:
-
-1. **Unlock a region:** in `js/data.js`, set `unlocked: true` on a region in `REGIONS`.
-2. **Add towns:** add entries to `LOCATIONS` with `region`, `pos` (grid coords on the 100×240 map), price `bias`, local `police`/`robbers` names and a `castle` style (`capital`, `basalt`, `port`, `keep`, `manor`, `ruin`, or add a new one in `buildCastleVoxels` in `map3d.js`).
-3. **Add goods / events:** append to `GOODS`, with `cheap`/`dear` news lines.
-
-Ideas for later chapters: travel times by distance, ships for sea routes, region-specific goods, reputation with the great houses, winter arriving mid-game, unlocking regions by paying for travel papers, and dragons.
+Everything lives in `js/data.js`: money and tuning in `CONFIG`, goods (price ranges, where they can be bought and sold, market volume), towns (position, tags, castle style), regions (tolls, danger), buildings and goals. Change a number, then run `npm test` and `npm run balance` to see the effect.
 
 ## Disclaimer
 

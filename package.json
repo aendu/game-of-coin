@@ -6,6 +6,7 @@
   "description": "A voxel trading game set in a fantasy realm. Static site, no build step.",
   "scripts": {
     "test": "node tests/sim.test.js",
+    "balance": "node tests/balance.js 300",
     "start": "npx --yes http-server -c-1 -p 8080 ."
   }
 }
