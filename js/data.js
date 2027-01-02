@@ -3,12 +3,12 @@
 //  Everything content-related lives here: money, goods, towns,
 //  regions, goals and buildings. Balance the game by editing it.
 //
-//  All money is stored in BRONZE pennies (integers).
-//  100 bronze = 1 silver stag, 100 silver = 1 gold dragon.
+//  All money is in gold dragons (whole numbers).
 // ─────────────────────────────────────────────────────────────
 
-export const B = 1, S = 100, G = 10000;           // bronze, silver, gold
-const b = n => Math.round(n * B), s = n => Math.round(n * S), g = n => Math.round(n * G);
+// Amounts below are written as g(n) = n × 100 gold and s(n) = n gold.
+export const S = 1, G = 100;
+const s = n => Math.round(n * S), g = n => Math.round(n * G);
 
 export const CONFIG = {
   days: 120,                  // winter arrives after day 120
@@ -25,15 +25,15 @@ export const CONFIG = {
   vaultInterest: 0.005,       // per day
   maxSellswords: 6,
   homeLocation: 'kings-landing',
-  tollPerUnit: b(20),         // extra toll per unit of cargo when crossing into a region
-  ferry: { fee: s(30), perUnit: b(10) },
+  tollPerUnit: 0.2,           // extra toll per unit of cargo when crossing into a region
+  ferry: { fee: s(30), perUnit: 0.1 },
   renown: 0.15,               // each goal done: +15% trade volume in every market
   depth: { city: 1.6, market: 1.25, small: 0.8, floor: 0.35, cap: 3, spread: 4 },
   famine: { from: 45, to: 60, town: 'kings-landing', goods: ['grain', 'onions'], mult: 3 },
 };
 
 // ── goods ────────────────────────────────────────────────────
-// min/max: price range where the good is produced (in bronze).
+// min/max: price range where the good is produced (in gold).
 // buy:  where it can be bought ('*' everywhere, '#tag' by town tag, or town ids).
 // sell: extra places where it can only be SOLD, at `away` × the home range.
 // size: cargo space per unit.
@@ -68,17 +68,17 @@ export const GOODS = [
     dear: ['A great lord seeks a Valyrian blade for his heir. Prices soar!'],
     cheap: ['A ruined house sells its ancestral sword for bread. Valyrian steel is cheap!'] },
 
-  // bulk food, cheap in bronze
-  { id: 'onions', vol: 400, name: 'Onions', short: 'Onions', color: '#b98a4a', min: b(10), max: b(40),
+  // bulk food, cheap
+  { id: 'onions', vol: 400, name: 'Onions', short: 'Onions', color: '#b98a4a', min: 1, max: 3,
     buy: ['stokeworth', 'rosby', 'highgarden', 'bitterbridge'], sell: ['*'], away: [1.5, 3],
-    dear: ['A besieged castle is starving. Onions are worth their weight in silver!'],
+    dear: ['A besieged castle is starving. Onions are worth their weight in gold!'],
     cheap: ['A bumper harvest: onions are rotting in the fields.'] },
 
   // regional resources: bought only at home, sold in larger towns and cities
-  { id: 'salt', vol: 250, name: 'Saltpans Salt', short: 'Salt', color: '#e8e4dc', region: 'riverlands', min: b(30), max: b(90),
+  { id: 'salt', vol: 250, name: 'Saltpans Salt', short: 'Salt', color: '#e8e4dc', region: 'riverlands', min: 1, max: 3,
     buy: ['saltpans', 'fairmarket'], sell: ['#market'], away: [2.5, 5],
     dear: ['Winter stores must be salted. Salt prices rise!'], cheap: ['The salt pans overflow. Salt is cheap!'] },
-  { id: 'ale', vol: 200, name: 'Crossroads Ale', short: 'Ale', color: '#a8742e', region: 'riverlands', min: b(40), max: b(150),
+  { id: 'ale', vol: 200, name: 'Crossroads Ale', short: 'Ale', color: '#a8742e', region: 'riverlands', min: 1, max: 4,
     buy: ['inn-crossroads', 'riverrun'], sell: ['#market'], away: [2.5, 5],
     dear: ['Soldiers on the march drink the land dry!'], cheap: ['A brewer\'s cellar floods. Ale goes cheap!'] },
   { id: 'furs', vol: 60, name: 'Northern Furs', short: 'Furs', color: '#6b5440', region: 'north', min: g(2), max: g(6),
@@ -102,7 +102,7 @@ export const GOODS = [
   { id: 'arbor', vol: 40, name: 'Arbor Gold', short: 'Arbor Gold', color: '#e2b84a', region: 'reach', min: g(6), max: g(18),
     buy: ['the-arbor', 'oldtown', 'highgarden'], sell: ['#market'], away: [2, 3.5],
     dear: ['A royal feast calls for Arbor gold!'], cheap: ['A vintage glut at the Arbor!'] },
-  { id: 'grain', vol: 500, name: 'Reach Grain', short: 'Grain', color: '#c8a45a', region: 'reach', min: b(15), max: b(60),
+  { id: 'grain', vol: 500, name: 'Reach Grain', short: 'Grain', color: '#c8a45a', region: 'reach', min: 1, max: 2,
     buy: ['highgarden', 'bitterbridge'], sell: ['#market'], away: [2.5, 6],
     dear: ['Hungry mouths everywhere. Grain is dear!'], cheap: ['The Reach harvest is the best in years!'] },
   { id: 'sapphires', vol: 6, name: 'Tarth Sapphires', short: 'Sapphires', color: '#2f5fa8', region: 'stormlands', min: g(80), max: g(220),
@@ -318,7 +318,7 @@ export const BUILDINGS = [
   { id: 'alchemists', town: 'kings-landing', name: "Alchemists' Guild", blurb: 'The pyromancers always buy wildfire back, at a fixed price.', service: 'fixedbuy', good: 'wildfire', price: g(28) },
   { id: 'fence', town: 'kings-landing', name: 'Flea Bottom Fence', needs: 'iron', blurb: 'Buys plunder well and anything else badly.', service: 'fence', plunder: g(18), rate: 0.5 },
   { id: 'tourney', town: 'kings-landing', name: 'Tourney Grounds', needs: 'writ', blurb: 'The Hand\'s Tourney. Fame for the winners.', service: 'none' },
-  { id: 'warehouse-kl', town: 'kings-landing', name: 'Royal Warehouse', needs: 'writ', blurb: 'Store goods between journeys.', service: 'warehouse', rent: b(2) },
+  { id: 'warehouse-kl', town: 'kings-landing', name: 'Royal Warehouse', needs: 'writ', blurb: 'Store goods between journeys.', service: 'warehouse', rent: 0.05 },
   { id: 'shipwright', town: 'duskendale', name: 'Shipwright', blurb: 'A cog opens the sea: islands, sea routes and a big hold.', service: 'ship', price: g(400), extra: 150, upkeep: g(1) },
   { id: 'shipwright-l', town: 'lannisport', name: 'Lannisport Shipyard', blurb: 'Cogs for the western sea.', service: 'ship', price: g(450), extra: 150, upkeep: g(1) },
   { id: 'maester', town: 'rosby', name: "Maester's Tower", blurb: 'Wounds tended at a fair price.', service: 'heal', perHp: s(10) },
@@ -328,7 +328,7 @@ export const BUILDINGS = [
   { id: 'camp', town: 'harrenhal', name: 'Sellsword Camp', blurb: 'Blades for hire, any day. Each one costs wages every day.', service: 'hire', price: g(40), step: g(10), upkeep: s(30) },
   { id: 'inn', town: 'inn-crossroads', name: 'The Inn', blurb: 'A bed, a hot meal and the gossip of the road.', service: 'inn', rest: s(30), restHp: 30, rumour: s(50) },
   { id: 'stonecrows', town: 'bloody-gate', name: 'Stone Crow Camp', blurb: 'Clansmen who know the high road. Needed to reach the Eyrie.', service: 'item', item: 'stonecrows', price: g(200), beforeOpen: true },
-  { id: 'warehouse-wh', town: 'white-harbor', name: 'Manderly Warehouse', blurb: 'Store goods close to the Wall.', service: 'warehouse', rent: b(2) },
+  { id: 'warehouse-wh', town: 'white-harbor', name: 'Manderly Warehouse', blurb: 'Store goods close to the Wall.', service: 'warehouse', rent: 0.05 },
   { id: 'assay', town: 'lannisport', name: 'Assay Office', blurb: 'Buys gold ore at a fixed price, every day.', service: 'fixedbuy', good: 'goldore', price: g(60) },
   { id: 'citadel', town: 'oldtown', name: 'The Citadel', blurb: 'Ravens carry news of every market you can reach. Archmaesters heal, too.', service: 'citadel', raven: g(2), perHp: s(6) },
   { id: 'outfitter', town: 'bitterbridge', name: 'Desert Outfitter', blurb: 'Water skins and a Dornish guide for the crossing.', service: 'outfitter',
@@ -345,7 +345,7 @@ export const GOALS = [
     giver: 'The Iron Bank of Braavos',
     text: 'Clear the debt you started with. The Iron Bank remembers who pays.',
     req: { debtFree: true },
-    reward: 'Cheaper loans (1% a day), credit up to 1,500g, and Lord Baelish will see you.',
+    reward: 'Cheaper loans (1% a day), credit up to 150,000 gold, and Lord Baelish will see you.',
     catch: 'None. The Iron Bank is simply pleased.' },
   { id: 'writ', n: 2, title: "The Master of Coin's Writ", at: 'kings-landing', building: 'master-of-coin',
     giver: 'Lord Petyr Baelish',
@@ -404,7 +404,7 @@ export const GOALS = [
     catch: 'It must be done before winter comes on day 120.' },
 ];
 
-// Rank titles by net worth (bronze).
+// Rank titles by net worth (gold).
 export const RANKS = [
   { min: -Infinity, title: 'Debtor to the Iron Bank' },
   { min: 0,         title: 'Beggar of Flea Bottom' },

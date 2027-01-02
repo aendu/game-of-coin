@@ -258,7 +258,7 @@ export class Bot {
       const before = this.s.day;
       this.log.push(`d${this.s.day} ${g.loc.name} → ${locById[dest].name} cash ${money(this.s.cash)} debt ${money(this.s.debt)}`);
       this.resolve(g.travel(dest));
-      for (const d of [30, 60, 90]) if (before < d && this.s.day >= d) (this.snap ||= {})[d] = g.worth / G;
+      for (const d of [30, 60, 90]) if (before < d && this.s.day >= d) (this.snap ||= {})[d] = g.worth;
     }
     if (!this.s.over) this.resolve(g.retire());
     return this.s;
@@ -275,7 +275,7 @@ export function report(strategy, N) {
     res.push(bot.play());
     for (const d of [30, 60, 90]) if (bot.snap?.[d] != null) snaps[d].push(bot.snap[d]);
   }
-  const worth = res.map(s => s.over.worth / G);
+  const worth = res.map(s => s.over.worth);
   const dead = res.filter(s => s.over.reason === 'dead');
   const lines = [`\n=== ${strategy} (${N} games) ===`,
     `final worth (gold): p10 ${fmtg(pct(worth, 0.1))} · median ${fmtg(pct(worth, 0.5))} · p90 ${fmtg(pct(worth, 0.9))} · max ${fmtg(Math.max(...worth))}`,
@@ -287,7 +287,7 @@ export function report(strategy, N) {
     if (days.length) lines.push(`  goal ${String(gl.n).padStart(2)} ${gl.title.padEnd(34)} ${String(Math.round(days.length / N * 100)).padStart(3)}%   day p10 ${pct(days, 0.1)} · median ${pct(days, 0.5)} · p90 ${pct(days, 0.9)}`);
     else if (strategy === 'goals') lines.push(`  goal ${String(gl.n).padStart(2)} ${gl.title.padEnd(34)}   0%`);
   }
-  const avg = k => fmtg(res.reduce((a, s) => a + s.stats[k], 0) / N / G);
+  const avg = k => fmtg(res.reduce((a, s) => a + s.stats[k], 0) / N);
   lines.push(`  avg spent (gold): tolls ${avg('tolls')} · taxes ${avg('taxes')} · upkeep ${avg('upkeep')} · interest ${avg('interest')} · fights ${fmtg(res.reduce((a, s) => a + s.stats.fights, 0) / N)} (won ${fmtg(res.reduce((a, s) => a + s.stats.wins, 0) / N)})`);
   return lines.join('\n');
 }

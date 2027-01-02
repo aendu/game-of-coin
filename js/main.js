@@ -7,7 +7,7 @@ import { WorldMap } from './map3d.js';
 import { goodIcon } from './icons.js';
 
 const $ = s => document.querySelector(s);
-const SAVE = 'lol.save.v2', HOF = 'lol.hof.v2';
+const SAVE = 'lol.save.v3', HOF = 'lol.hof.v3';
 const regionName = id => regionById[id]?.name || '';
 
 let game = null;
@@ -16,10 +16,9 @@ let tab = 'market';
 let busy = false;
 const log = [];
 
-// Money as HTML: 12g 34s 56b with coloured units.
-function coin(v, exact = false) {
-  const txt = money(v, exact);
-  return `<span class="coin">${txt.replace(/(\d[\d,]*)([gsb])/g, '$1<i class="c$2">$2</i>')}</span>`;
+// Money as HTML: 12,345 with a gold "g".
+function coin(v) {
+  return `<span class="coin">${fmt(v)}<i class="cg">g</i></span>`;
 }
 
 // ── persistence ──────────────────────────────────────────────
@@ -29,7 +28,7 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
 };
 const save = () => { if (game && !game.s.over) store.set(SAVE, { s: game.s, log }); };
-const loadSave = () => { const d = store.get(SAVE); return d?.s?.v === 2 ? d : null; };
+const loadSave = () => { const d = store.get(SAVE); return d?.s?.v === 3 ? d : null; };
 const hof = () => store.get(HOF) || [];
 
 // ── boot ─────────────────────────────────────────────────────
@@ -107,7 +106,7 @@ function newGame() {
       and a debt of <b class="red">${money(CONFIG.startDebt)}</b> to the Iron Bank of Braavos. It grows ${CONFIG.debtInterest * 100}% every day.</p>
       <p>Winter comes after <b>${CONFIG.days} days</b>. Trade, grow rich, and complete the <b>ten goals</b> to open the rest of the realm.
       Tap the <b>Day</b> box at the top for your ledger and goals.</p>
-      <p class="hint">100 bronze = 1 silver · 100 silver = 1 gold dragon.</p>`,
+`,
     actions: [{ label: 'To the market', cls: 'brass' }],
   }), 1800);
 }
@@ -562,8 +561,8 @@ async function bank(action) {
     deposit: { max: s.cash, title: 'Deposit in your vault', fn: a => game.deposit(a) },
     withdraw: { max: s.vault, title: 'Withdraw from your vault', fn: a => game.withdraw(a) },
   }[action];
-  // choose in silver steps so the slider stays usable
-  const unit = conf.max > 100000 ? 100 : 1;
+  // big sums move in steps of 10 so the slider stays usable
+  const unit = conf.max > 100000 ? 10 : 1;
   const picker = qtyPicker(Math.floor(conf.max / unit), Math.floor(conf.max / unit), n => coin(n * unit));
   const amt = await dialog({
     title: conf.title, body: picker.html,
@@ -689,7 +688,6 @@ function showHelp() {
     title: 'How to Play',
     body: `<p>You are a trader with <b>${CONFIG.days} days</b> before winter comes. Only the Crownlands are open at first.</p>
       <p><b>Trade.</b> Prices change every day in every town. Some goods are sold everywhere. Others can only be bought in one place, such as dragonglass on Dragonstone, but fetch far more in the big towns. Big trades move the price against you.</p>
-      <p><b>Money.</b> 100 bronze = 1 silver stag, 100 silver = 1 gold dragon.</p>
       <p><b>Goals.</b> Ten deals with the great lords of the realm open new regions, buildings and goods, and each one brings a catch. Tap the <b>Day</b> box for your goals. The Town tab shows what a town offers.</p>
       <p><b>Travel.</b> A day within a region, several days between regions, with tolls. A ship opens the sea and the islands. Wages, feed and interest are paid every day.</p>
       <p><b>Debt.</b> The Iron Bank's loan grows ${CONFIG.debtInterest * 100}% a day until you clear it once.</p>

@@ -2,7 +2,7 @@
 
 A turn-based trading game in the spirit of the classic 1984 *Drug Wars*, set in a fantasy realm and played on a voxel map table in the style of a model-maker's mechanical map, with sepia terrain, castles rising from stone plinths and tiny model towns.
 
-**Buy low. Sell high. Pay your debts.** Winter comes in 120 days. Start with 20 gold dragons and a 55-gold debt to the Iron Bank, trade across the Crownlands, and strike ten deals with the great lords to open the rest of the realm.
+**Buy low. Sell high. Pay your debts.** Winter comes in 120 days. Start with 2,000 gold dragons and a 5,500-gold debt to the Iron Bank, trade across the Crownlands, and strike ten deals with the great lords to open the rest of the realm.
 
 It runs in the browser, is built for phones first, and needs no build step. You can host it on GitHub Pages as is.
 
@@ -31,8 +31,6 @@ Then open http://localhost:8080.
 
 ## How it plays
 
-**Money.** 100 bronze pennies = 1 silver stag, 100 silver = 1 gold dragon. Cheap bulk goods are priced in bronze, luxuries in gold.
-
 **Trade.** Prices change every day in every town. Staple goods are sold everywhere. Others can only be *bought* in a few places, such as dragonglass on Dragonstone, wildfire in King's Landing, or Valyrian steel in Oldtown and Casterly Rock, but they *sell* for much more elsewhere. Each region has its own resources, such as northern furs, Casterly gold ore, Tarth sapphires or Dornish sand steeds. You can only buy them at home, and the larger towns and cities pay well for them. Markets have depth: a big trade moves the price against you for the rest of the day.
 
 **Travel.** One day within a region, 2–9 days between regions, with a toll at the border. Islands need the ferry (Dragonstone) or a ship. A cog opens sea routes, and sea travel is faster along the coast but risks storms and reavers. Horses shorten overland trips. Sellsword wages, horse feed, ship crews, storage rent and interest are paid every day.
@@ -42,12 +40,12 @@ Then open http://localhost:8080.
 | # | Goal | Where | Needs | Opens | Catch |
 |---|---|---|---|---|---|
 | 1 | A Lannister Always Pays His Debts | King's Landing | Clear your debt | Cheaper loans, Littlefinger | — |
-| 2 | The Master of Coin's Writ | King's Landing | 250g net worth, pay 150g | Riverlands | 2% of Riverlands sales |
-| 3 | A Frey Alliance | The Twins | 400g dowry, 40 Dornish Red, 40 Myrish Lace | The North | The Rains of Castamere |
-| 4 | Hear Me Roar | The Golden Tooth | 1,200g net worth, pay 500g | Westerlands | 10% lion's share |
-| 5 | The Bloody Gate | The Bloody Gate | Stone Crow guides, 1,000g worth, 80 lace, 60 poppy | The Vale | The Moon Door |
-| 6 | The Iron Price | Pyke (by ship) | A ship, 3 fights won, 200g tribute | Iron Islands | Guards hate reavers |
-| 7 | The Hand's Tourney | King's Landing | Win the lists (100g entry) | The Reach | Wounds, 10-day wait |
+| 2 | The Master of Coin's Writ | King's Landing | 25,000g net worth, pay 15,000g | Riverlands | 2% of Riverlands sales |
+| 3 | A Frey Alliance | The Twins | 40,000g dowry, 40 Dornish Red, 40 Myrish Lace | The North | The Rains of Castamere |
+| 4 | Hear Me Roar | The Golden Tooth | 120,000g net worth, pay 50,000g | Westerlands | 10% lion's share |
+| 5 | The Bloody Gate | The Bloody Gate | Stone Crow guides, 100,000g worth, 80 lace, 60 poppy | The Vale | The Moon Door |
+| 6 | The Iron Price | Pyke (by ship) | A ship, 3 fights won, 20,000g tribute | Iron Islands | Guards hate reavers |
+| 7 | The Hand's Tourney | King's Landing | Win the lists (10,000g entry) | The Reach | Wounds, 10-day wait |
 | 8 | The Onion Knight | Storm's End (by ship) | 300 onions, 100 salt | Stormlands | You lose your fingertips |
 | 9 | Unbowed, Unbent, Unbroken | Sunspear | Dornish guide, 2 Valyrian blades, 40 Arbor Gold | Dorne | Desert heat, poison |
 | 10 | The Long Night | Eastwatch-by-the-Sea | Goals 3 & 7, 200 dragonglass, 100 furs, 150 grain | Victory: final fortune × 1.5 | Before day 120 |
@@ -68,9 +66,9 @@ Deliveries can be made over several trips. Each completed goal adds **renown**: 
 
 | Player | Median fortune | Top 10% | Goals done (median) |
 |---|---|---|---|
-| Chases goals in order | 10,100g | 24,200g | 5 of 10 |
-| Crownlands only, no goals | 9,000g | 13,100g | 0 |
-| Naive (buys below average) | 6,700g | 11,200g | 0 |
+| Chases goals in order | 687,000g | 2,180,000g | 5 of 10 |
+| Crownlands only, no goals | 908,000g | 1,350,000g | 0 |
+| Naive (buys below average) | 639,000g | 1,160,000g | 0 |
 
 Goals 1–4 and 7 are reached by most players by mid-game. Goals 5, 6, 8 and 9 are late and costly, and the full ten is a real achievement.
 

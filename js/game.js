@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 //  Game logic. Pure: no DOM, no three.js. Actions return a list
 //  of "events" (messages / choices) for the UI to show.
-//  All money is in bronze pennies.
+//  All money is in gold dragons.
 // ─────────────────────────────────────────────────────────────
 import { CONFIG, GOODS, LOCATIONS, REGIONS, RANKS, GOALS, BUILDINGS, G, S } from './data.js';
 
@@ -14,19 +14,9 @@ const locIndex = Object.fromEntries(LOCATIONS.map((l, i) => [l.id, i]));
 
 export const fmt = n => Math.round(n).toLocaleString('en-US');
 
-// 123456 bronze → "12g 34s" (short) or "12g 34s 56b" (exact)
-export function money(v, exact = false) {
-  const neg = v < 0;
-  v = Math.abs(Math.round(v));
-  const gg = Math.floor(v / G), ss = Math.floor((v % G) / S), bb = v % S;
-  let parts;
-  if (exact) parts = [gg && `${fmt(gg)}g`, ss && `${ss}s`, bb && `${bb}b`];
-  else if (gg >= 1000) parts = [`${fmt(gg)}g`];
-  else if (gg > 0) parts = [`${gg}g`, ss && `${ss}s`];
-  else if (ss > 0) parts = [`${ss}s`, bb && `${bb}b`];
-  else parts = [`${bb}b`];
-  parts = parts.filter(Boolean);
-  return (neg ? '-' : '') + (parts.length ? parts.join(' ') : '0b');
+// 123456 → "123,456g"
+export function money(v) {
+  return `${fmt(v)}g`;
 }
 
 export function rankFor(worth) {
@@ -58,7 +48,7 @@ export class Game {
 
   static newState(rng = Math.random) {
     return {
-      v: 2,
+      v: 3,
       seed: Math.floor(rng() * 2 ** 31),
       day: 1,
       cash: CONFIG.startCash,
@@ -305,8 +295,8 @@ export class Game {
       if (s.ship && from.tags?.includes('port') && to.tags?.includes('port') && seaDays < landDays) { mode = 'sea'; days = seaDays; }
     }
     let toll = 0;
-    if (mode === 'ferry') toll = CONFIG.ferry.fee + CONFIG.ferry.perUnit * this.cargo;
-    else if (crossing) toll = regionById[to.region].toll + (regionById[to.region].toll ? CONFIG.tollPerUnit * this.cargo : 0);
+    if (mode === 'ferry') toll = Math.round(CONFIG.ferry.fee + CONFIG.ferry.perUnit * this.cargo);
+    else if (crossing) toll = Math.round(regionById[to.region].toll + (regionById[to.region].toll ? CONFIG.tollPerUnit * this.cargo : 0));
     const danger = regionById[to.region].danger * (mode === 'sea' ? 0.8 : 1);
     const risk = danger * days > 4 ? 'high' : danger * days > 2 ? 'medium' : 'low';
     const winter = s.day + days > CONFIG.days;
