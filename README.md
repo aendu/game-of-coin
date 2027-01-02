@@ -50,7 +50,7 @@ Then open http://localhost:8080.
 | 9 | Unbowed, Unbent, Unbroken | Sunspear | Dornish guide, 2 Valyrian blades, 40 Arbor Gold | Dorne | Desert heat, poison |
 | 10 | The Long Night | Eastwatch-by-the-Sea | Goals 3 & 7, 200 dragonglass, 100 furs, 150 grain | Victory: final fortune × 1.5 | Before day 120 |
 
-Deliveries can be made over several trips. Each completed goal adds **renown**: +15% trade volume in every market.
+Deliveries can be made over several trips. Each completed goal adds **renown**: +30% trade volume in every market, so you can buy and sell more before prices move.
 
 **Buildings.** None of them are free. The Iron Bank and the Street of Steel (armour), the Alchemists' Guild and the Flea Bottom fence are in King's Landing. There are shipwrights in Duskendale and Lannisport, the maester's tower in Rosby, stables and a wainwright in Stokeworth, and the sellsword camp at Harrenhal. The Inn at the Crossroads sells rest and rumours, and White Harbor has a warehouse. Lannisport has an assay office, Oldtown has the Citadel's ravens, and Bitterbridge has a desert outfitter.
 
@@ -66,11 +66,11 @@ Deliveries can be made over several trips. Each completed goal adds **renown**: 
 
 | Player | Median fortune | Top 10% | Goals done (median) |
 |---|---|---|---|
-| Chases goals in order | 687,000g | 2,180,000g | 5 of 10 |
-| Crownlands only, no goals | 908,000g | 1,350,000g | 0 |
-| Naive (buys below average) | 639,000g | 1,160,000g | 0 |
+| Chases goals in order | 1,261,000g | 3,367,000g | 5 of 10 |
+| Crownlands only, no goals | 900,000g | 1,351,000g | 0 |
+| Naive (buys below average) | 658,000g | 1,147,000g | 0 |
 
-Goals 1–4 and 7 are reached by most players by mid-game. Goals 5, 6, 8 and 9 are late and costly, and the full ten is a real achievement.
+Chasing goals pays about 1.4× more than staying in the Crownlands (2.5× at the top), but it is riskier. Goals 1–4 and 7 are reached by most players by mid-game. Goals 5, 6, 8 and 9 are late and costly, and the full ten is a real achievement.
 
 ## Project layout
 

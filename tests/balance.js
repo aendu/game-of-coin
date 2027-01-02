@@ -170,7 +170,8 @@ export class Bot {
       const keep = Math.min(g.held(id), Math.max(0, needs[id] || 0));
       const avg = g.avgCost(id), gd = goodById[id];
       const fair = canBuyAt(gd, here) ? gd.min + (gd.max - gd.min) * 0.65 : awayMid(gd) * 0.9;
-      const bar = this.strategy === 'naive' ? (avg || 0) * 1.05 : Math.min(avg ? avg * 1.25 : Infinity, fair);
+      const endgame = CONFIG.days - s.day <= 6;
+      const bar = endgame ? 1 : this.strategy === 'naive' ? (avg || 0) * 1.05 : Math.min(avg ? avg * 1.25 : Infinity, fair);
       const batch = Math.max(1, Math.round(g.volume(id) / 4));
       while (g.held(id) > keep && g.quote(id) >= bar) g.sell(id, Math.min(batch, g.held(id) - keep));
     }
@@ -190,6 +191,9 @@ export class Bot {
         g.buy(id, q); bought += q;
       }
     };
+    // near winter: sell up, buy nothing (unsold cargo is worthless at the end)
+    const left = CONFIG.days - s.day;
+    if (left <= 6 || (gl?.id === 'night' && left <= 15 && !this.started(gl))) return;
     const goalBudget = s.cash * 0.5;
     const startCash = s.cash;
     for (const [id, q] of Object.entries(needs)) {

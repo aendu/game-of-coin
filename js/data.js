@@ -27,7 +27,7 @@ export const CONFIG = {
   homeLocation: 'kings-landing',
   tollPerUnit: 0.2,           // extra toll per unit of cargo when crossing into a region
   ferry: { fee: s(30), perUnit: 0.1 },
-  renown: 0.15,               // each goal done: +15% trade volume in every market
+  renown: 0.3,                // each goal done: +30% trade volume in every market
   depth: { city: 1.6, market: 1.25, small: 0.8, floor: 0.35, cap: 3, spread: 4 },
   famine: { from: 45, to: 60, town: 'kings-landing', goods: ['grain', 'onions'], mult: 3 },
 };

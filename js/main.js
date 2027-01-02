@@ -178,21 +178,22 @@ function renderMarket() {
     if (!p && !buyable) continue;
     const q = p ? game.quote(gd.id) : 0, avg = game.avgCost(gd.id);
     const trend = held && q ? (q > avg ? 'up' : q < avg ? 'down' : '') : '';
-    const tag = buyable ? '' : '<span class="tag">sell only</span>';
     const sub = held ? `Own ${held} · paid ${money(avg)}` : (p ? rangeText(gd, loc) : 'Not on sale today');
     const row = `<div class="row ${p ? '' : 'na'}" data-good="${gd.id}">
       ${goodIcon(gd)}
-      <div><div class="name">${gd.name}${tag}</div><div class="sub">${sub}</div></div>
+      <div><div class="name">${gd.name}</div><div class="sub">${sub}</div></div>
       <div><div class="price ${trend}">${p ? coin(q) : '—'}</div>
         <div class="btns">
           ${buyable ? `<button class="chip buy" data-act="buy" ${p && game.maxBuy(gd.id) ? '' : 'disabled'}>Buy</button>` : ''}
           <button class="chip" data-act="sell" ${p && held ? '' : 'disabled'}>Sell</button>
         </div></div>
     </div>`;
-    (buyable ? rows : soldOnly).push(row);
+    (buyable ? rows : soldOnly).push({ row, held: held > 0 });
   }
-  let html = rows.join('');
-  if (soldOnly.length) html += `<h4 class="sect">Also buys here</h4>` + soldOnly.join('');
+  let html = rows.map(r => r.row ?? r).join('');
+  // goods you carry come first: those are the ones you can sell right now
+  soldOnly.sort((a, b) => b.held - a.held);
+  if (soldOnly.length) html += `<h4 class="sect">Sell only</h4>` + soldOnly.map(r => r.row).join('');
   if (stuck.length) html += `<p class="hint">No buyers here today for: ${stuck.map(gd => gd.name).join(', ')}.</p>`;
   const tax = game.saleTax();
   if (tax) html += `<p class="hint">${tax === 0.1 ? 'House Lannister' : 'Littlefinger'} takes ${tax * 100}% of every sale in ${regionName(loc.region)}.</p>`;
